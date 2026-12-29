@@ -65,6 +65,9 @@ class DeviceIdentificationTest {
         checkLabel("02011a020a0c0bff4c001006301d9f8c4f68", "iPhone") // not an iPad
         checkLabel("02011a1bff4c000c0e0053e02c25990389479b6379322e10064d1dff77bb78", "iPad or Mac") // is a Mac
         checkLabel("02011a1bff4c000c0e002a20c76b7aa904586bb2b4e5871006761d948b5e58", "iPhone")
+        checkLabel("11071bc5d5a50200a685e5113539a0bb5afd", null)
+        checkLabel("03035afd", "Samsung SmartTag")
+        checkLabel("1bffb5b513524634355a553142314839353032343164000100003ef611", "EcoFlow power equipment")
         checkLabel("07ff474f4f445745", "Solar inverter")
         checkLabel("07ffe1021000f0a3", "Solar or battery equipment")
         checkLabel("02011819ff7500021834a113abdb7bc5a1031cfc7e9f52f813fcbd6a67", "Samsung TV")
@@ -80,6 +83,8 @@ class DeviceIdentificationTest {
         val orbit = hex("020106 05ff7f041610")
         assertEquals("Orbit Irrigation", GetManufacturerName.execute("44:67:55:00:00:01", null, orbit))
         assertEquals("Victron Energy BV (hardware: Texas Instruments)", GetManufacturerName.execute("6C:79:B8:00:00:01", null, frame("E1 02 10")))
+        // 128-bit service which begins like the 16-bit one of Samsung
+        assertEquals("iRobot Corporation", GetManufacturerName.execute("C6:00:00:00:00:01", null, hex("11071bc5d5a50200a685e5113539a0bb5afd09ff0006d6b2f005f0f8")))
         assertEquals("GoodWe", GetManufacturerName.execute("5B:E1:03:00:00:01", null, hex("07ff474f4f445745")))
         assertEquals("Samsung Electronics Co. Ltd.", GetManufacturerName.execute("2C:99:75:00:00:01", null, frame("75 00 42")))
         assertEquals("Texas Instruments", GetManufacturerName.execute("6c:79:b8:00:00:01", null, null))

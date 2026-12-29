@@ -34,7 +34,9 @@ jobs:
       - name: Run unit tests and build apk
         run: ./gradlew testGithubDebugUnitTest assembleGithubDebug
 
+      # Other branches are only checked
       - name: Publish release
+        if: github.ref == 'refs/heads/master'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

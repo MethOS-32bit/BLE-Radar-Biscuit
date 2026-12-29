@@ -21,6 +21,7 @@ object GetDeviceIdentity {
 
     private const val MICROSOFT_ID = 0x0006
     private const val SAMSUNG_ID = 0x0075
+    const val ECOFLOW_ID = 0xB5B5 // not registered
     private const val GOPRO_ID = 0x02F2
     private const val SHOKZ_ID = 0x0CAC
     private const val WELLINGTON_ID = 0x0578
@@ -101,6 +102,7 @@ object GetDeviceIdentity {
         "fd69" to Identity("Samsung device", DeviceClass.Unknown),
         "fe2c" to Identity("Headphones or earbuds", DeviceClass.AudioVideo.Headphones), // Google Fast Pair
         "fcf1" to Identity("Android phone", DeviceClass.Phone.Smartphone),
+        "fe9f" to Identity("Google device", DeviceClass.Unknown),
         "fef3" to Identity("Android device", DeviceClass.Phone.Uncategorised),
     )
 
@@ -109,6 +111,11 @@ object GetDeviceIdentity {
         "OLED" to Identity("TV", DeviceClass.AudioVideo.VideoDisplayAndLoudspeaker),
         "Beats" to AIRPODS,
         "WH-1000X" to Identity("Headphones or earbuds", DeviceClass.AudioVideo.Headphones),
+        "webOS TV" to Identity("LG TV", DeviceClass.AudioVideo.VideoDisplayAndLoudspeaker),
+        "ULT WEAR" to Identity("Headphones or earbuds", DeviceClass.AudioVideo.Headphones), // Sony
+        "JBL" to Identity("JBL audio device", DeviceClass.AudioVideo.Uncategorised),
+        "Forerunner" to Identity("Garmin watch", DeviceClass.Wearable.WristWatch),
+        "POOL" to Identity("Pool equipment", DeviceClass.Unknown),
         "BlackVue" to Identity("Dash cam", DeviceClass.AudioVideo.VideoCamera),
         "70mai" to Identity("Dash cam", DeviceClass.AudioVideo.VideoCamera),
         "Tesla Keyfob" to Identity("Car key", DeviceClass.Unknown),
@@ -190,6 +197,7 @@ object GetDeviceIdentity {
                 SAMSUNG_ID -> SAMSUNG_PREFIXES.firstOrNull { (prefix, _) -> payload.take(prefix.size) == prefix }?.second
                 IROBOT_ID -> Identity("Robot cleaner", DeviceClass.Toy.Robot)
                 TUYA_ID -> Identity("Smart home device", DeviceClass.Unknown)
+                ECOFLOW_ID -> Identity("EcoFlow power equipment", DeviceClass.Unknown)
                 GOPRO_ID -> Identity("GoPro camera", DeviceClass.AudioVideo.VideoCamera)
                 SHOKZ_ID -> Identity("Headphones or earbuds", DeviceClass.AudioVideo.Headphones)
                 WELLINGTON_ID -> Identity("Commercial fridge", DeviceClass.Unknown)
@@ -209,7 +217,7 @@ object GetDeviceIdentity {
 
     private fun getByService(raw: ByteArray): Identity? {
         val services = getServiceUuids(raw)
-        return SERVICES.firstOrNull { (uuid, _) -> services.any { it.startsWith(uuid) } }?.second
+        return SERVICES.firstOrNull { (uuid, _) -> services.any { isSameService(it, uuid) } }?.second
     }
 
     /**
@@ -225,6 +233,11 @@ object GetDeviceIdentity {
             frame.data.toList().chunked(size).filter { it.size == size }
                 .map { uuid -> uuid.reversed().joinToString("") { "%02x".format(it) } }
         }
+    }
+
+    /** 16-bit identifiers must match completely, a random 128-bit one may begin with the same digits */
+    fun isSameService(uuid: String, expected: String): Boolean {
+        return if (expected.length == 4) uuid == expected else uuid.startsWith(expected)
     }
 
     private fun hexToInts(hex: String): List<Int> = hex.chunked(2).map { it.toInt(16) }

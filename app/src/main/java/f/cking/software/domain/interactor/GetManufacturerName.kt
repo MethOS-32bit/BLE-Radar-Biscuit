@@ -28,12 +28,13 @@ object GetManufacturerName {
     /** Vendors which use an identifier that is not theirs */
     private val COMPANY_ID_TO_VENDOR = mapOf(
         GetDeviceIdentity.ORBIT_ID to "Orbit Irrigation",
+        GetDeviceIdentity.ECOFLOW_ID to "EcoFlow",
         GetDeviceIdentity.GOODWE_ID to "GoodWe",
     )
 
     fun execute(address: String, info: ManufacturerInfo?, raw: ByteArray?): String? {
         val services = raw?.let(GetDeviceIdentity::getServiceUuids).orEmpty()
-        SERVICE_TO_VENDOR.firstOrNull { (uuid, _) -> services.any { it.startsWith(uuid) } }?.let { return it.second }
+        SERVICE_TO_VENDOR.firstOrNull { (uuid, _) -> services.any { GetDeviceIdentity.isSameService(it, uuid) } }?.let { return it.second }
 
         raw?.let(GetDeviceIdentity::getCompanyIds)?.firstNotNullOfOrNull { COMPANY_ID_TO_VENDOR[it] }?.let { return it }
 
