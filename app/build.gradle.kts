@@ -26,8 +26,10 @@ android {
         minSdk = 29
         targetSdk = 36
 
-        versionCode = 1708536381
-        versionName = "0.32.1-beta"
+        // Automatic releases have a build number, so each of them is newer than the previous one
+        val buildNumber = System.getenv("BUILD_NUMBER")?.toIntOrNull()
+        versionCode = 1708536381 + (buildNumber ?: 0)
+        versionName = "0.32.1-beta" + buildNumber?.let { "-biscuit.$it" }.orEmpty()
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 

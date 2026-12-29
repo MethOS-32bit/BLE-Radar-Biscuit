@@ -1,0 +1,53 @@
+name: Auto release
+
+on:
+  push:
+    branches: [ "master", "biscuit-support" ]
+    paths-ignore: [ "**.md", "metadata/**" ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+# Releases are published one by one, so the latest one is always the newest
+concurrency:
+  group: auto-release
+
+jobs:
+  release:
+    name: 'Test, build and release APK'
+    runs-on: ubuntu-latest
+    env:
+      BUILD_NUMBER: ${{ github.run_number }}
+
+    steps:
+      - uses: actions/checkout@v4
+      - name: set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: 'oracle'
+          cache: gradle
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
+      - name: Run unit tests and build apk
+        run: ./gradlew testGithubDebugUnitTest assembleGithubDebug
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp app/build/outputs/apk/github/debug/*.apk BLE-Radar-Biscuit.apk
+          {
+            echo "Changes:"
+            git log -1 --format='%B'
+            echo
+            echo "Install \`BLE-Radar-Biscuit.apk\` over the current app to keep your data."
+          } > notes.md
+          gh release create "biscuit-$BUILD_NUMBER" BLE-Radar-Biscuit.apk \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "BLE Radar Biscuit, build $BUILD_NUMBER" \
+            --notes-file notes.md \
+            --latest
