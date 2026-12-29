@@ -21,6 +21,9 @@ object GetDeviceIdentity {
 
     private const val MICROSOFT_ID = 0x0006
     private const val SAMSUNG_ID = 0x0075
+    private const val VICTRON_ID = 0x02E1
+    private const val FABTRONICS_ID = 0x0447
+    const val GOODWE_ID = 0x4F47 // not registered, it is the beginning of "GOODWE" in ASCII
     private const val IBM_ID = 0x0003
     private const val LOGITECH_SERVICE = "fe61"
     private const val IROBOT_ID = 0x0600
@@ -38,7 +41,7 @@ object GetDeviceIdentity {
     private const val APPLE_IBEACON_LENGTH = 0x15
     private const val APPLE_NEARBY_INFO_WATCH_LENGTH = 5
     private const val APPLE_NEARBY_INFO_IPAD_LENGTH = 6
-    private const val ORBIT_ID = 0x047F // is registered to another company, but it's what Orbit devices send
+    const val ORBIT_ID = 0x047F // is registered to another company, but it's what Orbit devices send
 
     private const val TYPE_TX_POWER = 0x0A.toByte()
     private val TYPES_UUID_16 = setOf<Byte>(0x02, 0x03)
@@ -67,6 +70,7 @@ object GetDeviceIdentity {
     private val SAMSUNG_PREFIXES = listOf(
         hexToInts("42048340") to Identity("Samsung soundbar", DeviceClass.AudioVideo.Loudspeaker),
         hexToInts("420401") to SAMSUNG_TV,
+        hexToInts("021834") to SAMSUNG_TV,
         hexToInts("021844") to SAMSUNG_TV,
         hexToInts("021861") to Identity("Samsung phone", DeviceClass.Phone.Smartphone),
         hexToInts("0100020001") to Identity("Samsung Galaxy Watch", DeviceClass.Wearable.WristWatch),
@@ -98,6 +102,7 @@ object GetDeviceIdentity {
         "70mai" to Identity("Dash cam", DeviceClass.AudioVideo.VideoCamera),
         "Tesla Keyfob" to Identity("Car key", DeviceClass.Unknown),
         "CarKey" to Identity("Car key", DeviceClass.Unknown),
+        "PWS" to Identity("Weather station", DeviceClass.Unknown), // personal weather station
         "TPMS" to Identity("Tyre pressure sensor", DeviceClass.AudioVideo.CarAudio),
         "Sonicare" to Identity("Electric toothbrush", DeviceClass.Health.Uncategorised),
     )
@@ -163,6 +168,9 @@ object GetDeviceIdentity {
                 SAMSUNG_ID -> SAMSUNG_PREFIXES.firstOrNull { (prefix, _) -> payload.take(prefix.size) == prefix }?.second
                 IROBOT_ID -> Identity("Robot cleaner", DeviceClass.Toy.Robot)
                 TUYA_ID -> Identity("Smart home device", DeviceClass.Unknown)
+                VICTRON_ID -> Identity("Solar or battery equipment", DeviceClass.Unknown)
+                FABTRONICS_ID -> Identity("Pool equipment", DeviceClass.Unknown)
+                GOODWE_ID -> Identity("Solar inverter", DeviceClass.Unknown)
                 ORBIT_ID -> Identity("Orbit B-hyve irrigation", DeviceClass.Unknown)
                 META_ID, LUXOTTICA_ID -> Identity("Smart glasses or VR headset", DeviceClass.Wearable.Glasses)
                 // Ultimate Ears (Logitech) speakers use the identifier of IBM

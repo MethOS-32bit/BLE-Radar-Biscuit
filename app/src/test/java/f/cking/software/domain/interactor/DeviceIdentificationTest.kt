@@ -59,6 +59,9 @@ class DeviceIdentificationTest {
         checkLabel("02011a1bff4c000c0e00d31f0dced54b3e2a5462c4e47310067e1d9c2f9e08", "iPhone, iPad or Mac") // no power
         checkLabel("0201061aff4c00021574278bdab64445208f0c720eaf0599350000b73dc5", "Tesla car")
         checkLabel("02010611069ecadc240ee5a9e04f545541204459420909425944", "BYD car")
+        checkLabel("07ff474f4f445745", "Solar inverter")
+        checkLabel("07ffe1021000f0a3", "Solar or battery equipment")
+        checkLabel("02011819ff7500021834a113abdb7bc5a1031cfc7e9f52f813fcbd6a67", "Samsung TV")
         checkLabel("0716b2fc01011402", "Tracker tag")
         checkLabel("02011a020800030361fe10ff030001162d0000068007947a08e622", "Ultimate Ears speaker")
         checkLabel("0201060302f0ff", null)
@@ -69,7 +72,9 @@ class DeviceIdentificationTest {
     @Test
     fun `manufacturer is combined with the hardware vendor`() {
         val orbit = hex("020106 05ff7f041610")
-        assertEquals("Pro-Mark, Inc. (hardware: Orbit Irrigation)", GetManufacturerName.execute("44:67:55:00:00:01", null, orbit))
+        assertEquals("Orbit Irrigation", GetManufacturerName.execute("44:67:55:00:00:01", null, orbit))
+        assertEquals("Victron Energy BV (hardware: Texas Instruments)", GetManufacturerName.execute("6C:79:B8:00:00:01", null, frame("E1 02 10")))
+        assertEquals("GoodWe", GetManufacturerName.execute("5B:E1:03:00:00:01", null, hex("07ff474f4f445745")))
         assertEquals("Samsung Electronics Co. Ltd.", GetManufacturerName.execute("2C:99:75:00:00:01", null, frame("75 00 42")))
         assertEquals("Texas Instruments", GetManufacturerName.execute("6c:79:b8:00:00:01", null, null))
         assertEquals("Espressif Inc.", GetManufacturerName.execute("30:C9:22:00:00:01", null, frame("FF FF 01")))
