@@ -63,9 +63,10 @@ class BiscuitAdvertisement private constructor(
             while (position < payload.size) {
                 val length = payload[position].toInt() and 0xFF
                 if (length == 0) {
-                    // Only a zero padding is allowed after the last structure
-                    if ((position until payload.size).any { payload[it] != 0.toByte() }) return null
-                    break
+                    // The advertisement is padded with zeros, a scan response may follow after them
+                    if (structures.isEmpty()) return null
+                    position++
+                    continue
                 }
                 val end = position + 1 + length
                 if (end > payload.size) {

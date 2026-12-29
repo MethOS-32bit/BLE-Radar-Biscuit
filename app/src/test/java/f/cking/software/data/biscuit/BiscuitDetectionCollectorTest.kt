@@ -43,6 +43,15 @@ class BiscuitDetectionCollectorTest {
     }
 
     @Test
+    fun `scan response after the padding is kept`() {
+        val result = BiscuitAdvertisement.fromPayload(hex("020106 030200ff 0509 42415454 00000000000000 07ff7d6837c2a500 000000"), null)!!
+        assertArrayEquals(hex("020106 030200ff 0509 42415454 07ff7d6837c2a500"), result.raw)
+        assertEquals("BATT", result.name)
+        // Manufacturer data is not an advertisement even if it has zeros
+        assertArrayEquals(hex("05ff 75000100"), BiscuitAdvertisement.fromPayload(hex("75000100"), null)!!.raw)
+    }
+
+    @Test
     fun `bare airtag key is resolved as apple`() {
         val raw = BiscuitAdvertisement.fromPayload(ByteArray(22) { (it + 100).toByte() }, "AirTag")!!.raw
         assertEquals("Apple, Inc.", getManufacturerInfo.execute(raw, 0)?.name)

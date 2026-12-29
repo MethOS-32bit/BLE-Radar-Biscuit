@@ -23,6 +23,12 @@ object GetDeviceIdentity {
     private const val MICROSOFT_ID = 0x0006
     private const val SAMSUNG_ID = 0x0075
     const val ECOFLOW_ID = 0xB5B5 // not registered
+    private const val EPSON_ID = 0x0040
+    private const val NINTENDO_ID = 0x0553
+    private const val TBS_ID = 0x05C9
+    private const val MIDEA_ID = 0x06A8
+    private const val DOMETIC_ID = 0x0845
+    private const val DJI_ID = 0x08AA
     private const val GARMIN_ID = 0x0087
     private const val HAIER_ID = 0x0929
     private const val GOPRO_ID = 0x02F2
@@ -54,6 +60,7 @@ object GetDeviceIdentity {
     private val TYPES_UUID_16 = setOf<Byte>(0x02, 0x03)
     private val TYPES_UUID_128 = setOf<Byte>(0x06, 0x07)
 
+    private val BATTERY_CAPACITY_REGEX = Regex("\\d\\s?Ah\\b", RegexOption.IGNORE_CASE) // "Ranger 125Ah"
     private val LG_APPLIANCE_REGEX = Regex("^AD_(\\d{3})_")
     private val TESLA_IBEACON_UUID = hexToInts("74278bdab64445208f0c720eaf059935")
 
@@ -97,6 +104,10 @@ object GetDeviceIdentity {
         "0000e0ff3c17d2938e4814fe2e4da212" to Identity("Solar inverter", DeviceClass.Unknown), // GoodWe
         "a201" to Identity("Smart home device", DeviceClass.Unknown), // Tuya
         "fe0f" to Identity("Philips Hue light", DeviceClass.Unknown),
+        "fd5f" to Identity("Smart glasses or VR headset", DeviceClass.Wearable.Glasses), // Meta
+        "fdf7" to Identity("HP printer", DeviceClass.Unknown),
+        "fe1f" to Identity("Garmin device", DeviceClass.Unknown),
+        "fd63" to Identity("Fitbit", DeviceClass.Wearable.WristWatch),
         "fd62" to Identity("Fitbit", DeviceClass.Wearable.WristWatch),
         "fea0" to Identity("Google Home or Chromecast", DeviceClass.Unknown),
         "fe78" to Identity("HP printer", DeviceClass.Unknown),
@@ -119,7 +130,7 @@ object GetDeviceIdentity {
         // It goes before TVs because of names like "OLED gradient lightstrip"
         "lightstrip" to Identity("Smart light", DeviceClass.Unknown),
         "Bose" to Identity("Bose speaker or headphones", DeviceClass.AudioVideo.Uncategorised),
-        "XRS-3" to Identity("UHF CB radio", DeviceClass.Unknown), // GME
+        "XRS-" to Identity("UHF CB radio", DeviceClass.Unknown), // GME
         "opener_" to Identity("Gate or garage opener", DeviceClass.Unknown),
         "CFX3" to Identity("Portable fridge", DeviceClass.Unknown), // Dometic
         "Schlage" to Identity("Smart lock", DeviceClass.Unknown),
@@ -127,9 +138,22 @@ object GetDeviceIdentity {
         "OBDII" to Identity("Car diagnostic adapter", DeviceClass.AudioVideo.CarAudio),
         "OBD2" to Identity("Car diagnostic adapter", DeviceClass.AudioVideo.CarAudio),
         "SkyQ" to Identity("TV remote", DeviceClass.Unknown),
+        "Battery Monitor" to Identity("Battery monitor", DeviceClass.Unknown),
+        "SmartShunt" to Identity("Battery monitor", DeviceClass.Unknown),
+        "OBD-" to Identity("Car diagnostic adapter", DeviceClass.AudioVideo.CarAudio),
+        "LMU_" to Identity("Vehicle GPS unit", DeviceClass.AudioVideo.CarAudio),
+        "ULTIMATE9" to Identity("Car accessory", DeviceClass.AudioVideo.CarAudio),
+        "RVLevel" to Identity("Caravan leveller", DeviceClass.Unknown),
+        "LEDBLE" to Identity("Smart light", DeviceClass.Unknown),
+        "BLEDIM" to Identity("Smart light", DeviceClass.Unknown),
+        "SRS-" to Identity("Sony speaker", DeviceClass.AudioVideo.Loudspeaker),
+        "soundcore" to Identity("Soundcore audio device", DeviceClass.AudioVideo.Uncategorised),
+        "Shokz" to Identity("Headphones or earbuds", DeviceClass.AudioVideo.Headphones),
+        "HUAWEI WATCH" to Identity("Huawei watch", DeviceClass.Wearable.WristWatch),
         "BlazePod" to Identity("Training light", DeviceClass.Unknown),
         "DP04S" to Identity("Battery monitor", DeviceClass.Unknown),
-        "iTECH120X" to Identity("Battery monitor", DeviceClass.Unknown),
+        "SP04S" to Identity("Battery monitor", DeviceClass.Unknown),
+        "iTECH" to Identity("Battery monitor", DeviceClass.Unknown),
         "QLED" to Identity("TV", DeviceClass.AudioVideo.VideoDisplayAndLoudspeaker),
         "OLED" to Identity("TV", DeviceClass.AudioVideo.VideoDisplayAndLoudspeaker),
         "Beats" to AIRPODS,
@@ -230,7 +254,12 @@ object GetDeviceIdentity {
                 WELLINGTON_ID -> Identity("Commercial fridge", DeviceClass.Unknown)
                 DYSON_ID -> Identity("Dyson appliance", DeviceClass.Unknown)
                 HOLMAN_ID -> Identity("Irrigation controller", DeviceClass.Unknown)
-                VICTRON_ID -> Identity("Solar or battery equipment", DeviceClass.Unknown)
+                EPSON_ID -> Identity("Epson printer", DeviceClass.Unknown)
+                NINTENDO_ID -> Identity("Nintendo console or controller", DeviceClass.AudioVideo.VideoGamingToy)
+                MIDEA_ID -> Identity("Home appliance", DeviceClass.Unknown)
+                DOMETIC_ID -> Identity("Portable fridge", DeviceClass.Unknown)
+                DJI_ID -> Identity("DJI device", DeviceClass.Unknown)
+                TBS_ID, VICTRON_ID -> Identity("Solar or battery equipment", DeviceClass.Unknown)
                 FABTRONICS_ID -> Identity("Pool equipment", DeviceClass.Unknown)
                 GOODWE_ID -> Identity("Solar inverter", DeviceClass.Unknown)
                 ORBIT_ID -> Identity("Orbit B-hyve irrigation", DeviceClass.Unknown)
@@ -355,6 +384,7 @@ object GetDeviceIdentity {
         val lgAppliance = LG_APPLIANCE_REGEX.find(name)?.groupValues?.get(1)
         return when {
             lgAppliance != null -> Identity("LG ${LG_APPLIANCES[lgAppliance] ?: "home appliance"}", DeviceClass.Unknown)
+            BATTERY_CAPACITY_REGEX.containsMatchIn(name) -> Identity("Battery", DeviceClass.Unknown)
             else -> NAMES.firstOrNull { (part, _) -> name.contains(part, ignoreCase = true) }?.second
         }
     }
