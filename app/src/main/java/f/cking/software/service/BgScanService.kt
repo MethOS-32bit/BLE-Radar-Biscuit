@@ -7,6 +7,7 @@ import android.content.pm.ServiceInfo
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.PowerManager
 import android.widget.Toast
 import f.cking.software.R
 import f.cking.software.data.biscuit.BiscuitException
@@ -37,6 +38,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.koin.android.ext.android.inject
 import timber.log.Timber
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 
 
@@ -61,6 +63,21 @@ class BgScanService : Service() {
     private var backgroundLocationRestrictedWasReported: Boolean = false
     private var reportedBiscuitFailure: String? = null
     private var observeScreenBrightnessJob: Job? = null
+    private val startTimeMs = System.currentTimeMillis()
+    private val foundDevices: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
+    @Volatile
+    private var isDestroyed: Boolean = false
+
+    /**
+     * Without it the processor falls asleep soon after the screen is turned off, and the next scan is delayed until
+     * something else wakes the phone up.
+     */
+    private val wakeLock: PowerManager.WakeLock by lazy {
+        getSystemService(PowerManager::class.java)
+            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "BLERadar:BackgroundScan")
+            .apply { setReferenceCounted(false) }
+    }
     private val nextScanRunnable = Runnable {
         scan()
     }
@@ -93,6 +110,7 @@ class BgScanService : Service() {
 
         if (failureScanCounter.incrementAndGet() >= MAX_FAILURE_SCANS_TO_CLOSE) {
             reportError(RuntimeException("Ble Scan service has been stopped after $MAX_FAILURE_SCANS_TO_CLOSE errors"))
+            notificationsHelper.notifyScanningIsStopped()
             stopSelf()
         } else {
             scheduleNextScan()
@@ -115,14 +133,17 @@ class BgScanService : Service() {
                     NotificationsHelper.FOREGROUND_NOTIFICATION_ID,
                     notificationsHelper.buildForegroundNotification(
                         NotificationsHelper.ServiceNotificationContent.NoDataYet,
-                        createCloseServiceIntent(this)
+                        createCloseServiceIntent(this),
+                        currentSession(),
                     ),
                     ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE or ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION,
                 )
             } catch (e: Exception) {
                 reportError(e)
                 Toast.makeText(this, R.string.unable_to_run_service_erro_toast, Toast.LENGTH_LONG).show()
+                notificationsHelper.notifyScanningIsStopped()
                 stopSelf()
+                return START_NOT_STICKY
             }
 
             permissionHelper.checkOrRequestPermission(
@@ -142,6 +163,7 @@ class BgScanService : Service() {
 
     override fun onDestroy() {
         super.onDestroy()
+        isDestroyed = true
         Timber.d("Background service destroyed")
         scope.cancel()
         observeScreenBrightnessJob?.cancel()
@@ -151,6 +173,19 @@ class BgScanService : Service() {
         locationProvider.stopLocationListening()
         handler.removeCallbacks(nextScanRunnable)
         notificationsHelper.cancel(NotificationsHelper.FOREGROUND_NOTIFICATION_ID)
+        if (wakeLock.isHeld) wakeLock.release()
+    }
+
+    private fun currentSession() = NotificationsHelper.ScanSession(
+        startTimeMs = startTimeMs,
+        foundDevicesCount = foundDevices.size,
+        isBiscuit = settingsRepository.getUseBiscuit(),
+    )
+
+    private fun updateNotification(content: NotificationsHelper.ServiceNotificationContent) {
+        // The notification must not come back after the service is stopped
+        if (isDestroyed) return
+        notificationsHelper.updateNotification(content, createCloseServiceIntent(this), currentSession())
     }
 
     override fun onBind(p0: Intent?): IBinder? {
@@ -158,6 +193,9 @@ class BgScanService : Service() {
     }
 
     private fun scan() {
+        if (isDestroyed) return
+        // Each scan prolongs the lock, so it can't be held forever if something goes wrong
+        wakeLock.acquire(WAKE_LOCK_TIMEOUT_MS)
         scope.launch {
             try {
                 updateState(ScannerState.SCANNING)
@@ -171,14 +209,11 @@ class BgScanService : Service() {
                 throw e
             } catch (e: BleScannerHelper.BluetoothIsNotInitialized) {
                 handleBleIsTurnedOffError()
-                notificationsHelper.updateNotification(
-                    NotificationsHelper.ServiceNotificationContent.BluetoothIsTurnedOff,
-                    createCloseServiceIntent(this@BgScanService)
-                )
+                updateNotification(NotificationsHelper.ServiceNotificationContent.BluetoothIsTurnedOff)
                 scheduleNextScan()
             } catch (e: Throwable) {
-                reportError(e)
-                stopSelf()
+                // A single failure is not a reason to stop, it gives up only after several failures in a row
+                handleError(e)
             }
         }
     }
@@ -196,13 +231,12 @@ class BgScanService : Service() {
                 reportError(e)
                 reportedBiscuitFailure = e.message
             }
-            notificationsHelper.updateNotification(
+            updateNotification(
                 if (e is BiscuitScanRejectedException) {
                     NotificationsHelper.ServiceNotificationContent.BiscuitCannotScan
                 } else {
                     NotificationsHelper.ServiceNotificationContent.BiscuitIsNotConnected
-                },
-                createCloseServiceIntent(this)
+                }
             )
             scheduleNextScan()
         }
@@ -216,7 +250,7 @@ class BgScanService : Service() {
                 handleEmptyBatch()
             }
 
-            notificationsHelper.updateNotification(notificationContent, createCloseServiceIntent(this@BgScanService))
+            updateNotification(notificationContent)
 
             scheduleNextScan()
         }
@@ -263,6 +297,8 @@ class BgScanService : Service() {
         locationDisabledWasReported = false
         bluetoothDisabledWasReported = false
 
+        batch.forEach { foundDevices.add(it.address) }
+
         return try {
             updateState(ScannerState.ANALYZING)
             val savingResult = withContext(Dispatchers.Default) {
@@ -279,7 +315,7 @@ class BgScanService : Service() {
             failureScanCounter.set(0)
 
             if (savingResult.knownDevicesCount > 0) {
-                NotificationsHelper.ServiceNotificationContent.KnownDevicesAround(savingResult.knownDevicesCount)
+                NotificationsHelper.ServiceNotificationContent.KnownDevicesAround(batch.size, savingResult.knownDevicesCount)
             } else {
                 NotificationsHelper.ServiceNotificationContent.TotalDevicesAround(batch.size)
             }
@@ -296,8 +332,10 @@ class BgScanService : Service() {
     }
 
     private fun scheduleNextScan() {
+        if (isDestroyed) return
         updateState(ScannerState.IDLING)
         val interval = powerModeHelper.powerMode().scanInterval
+        handler.removeCallbacks(nextScanRunnable)
         handler.postDelayed(nextScanRunnable, interval)
     }
 
@@ -326,6 +364,7 @@ class BgScanService : Service() {
 
     companion object {
         private const val MAX_FAILURE_SCANS_TO_CLOSE = 10
+        private const val WAKE_LOCK_TIMEOUT_MS = 5 * 60 * 1000L
 
         private const val ACTION_STOP_SERVICE = "stop_ble_scan_service"
         private const val ACTION_SCAN_NOW = "ble_scan_now"

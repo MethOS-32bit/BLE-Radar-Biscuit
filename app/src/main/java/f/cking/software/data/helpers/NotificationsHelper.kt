@@ -26,6 +26,7 @@ class NotificationsHelper(
     fun buildForegroundNotification(
         notificationContent: ServiceNotificationContent,
         cancelIntent: Intent,
+        session: ScanSession,
     ): Notification {
         createServiceChannel()
 
@@ -39,8 +40,13 @@ class NotificationsHelper(
         val openAppPendingIntent = getOpenAppIntent()
 
         val body = when (notificationContent) {
-            is ServiceNotificationContent.KnownDevicesAround -> context.getString(R.string.known_devices_around, notificationContent.knownDeviceCount.toString())
-            is ServiceNotificationContent.TotalDevicesAround -> context.getString(R.string.total_devices_around, notificationContent.totalDeviceCount.toString())
+            is ServiceNotificationContent.KnownDevicesAround -> context.getString(
+                R.string.notification_devices_with_known,
+                notificationContent.totalDeviceCount,
+                notificationContent.knownDeviceCount,
+                session.foundDevicesCount,
+            )
+            is ServiceNotificationContent.TotalDevicesAround -> context.getString(R.string.notification_devices, notificationContent.totalDeviceCount, session.foundDevicesCount)
             is ServiceNotificationContent.NoDataYet -> context.getString(R.string.ble_scanner_is_started_but_no_data)
             is ServiceNotificationContent.BluetoothIsTurnedOff -> context.getString(R.string.bluetooth_is_not_available_title)
             is ServiceNotificationContent.BiscuitCannotScan -> context.getString(R.string.biscuit_cannot_scan)
@@ -49,16 +55,31 @@ class NotificationsHelper(
             is ServiceNotificationContent.BackgroundLocationIsRestricted -> context.getString(R.string.background_location_is_restricted)
         }
 
+        val status = context.getString(
+            when {
+                !session.isBiscuit -> R.string.notification_title_scanning
+                notificationContent is ServiceNotificationContent.BiscuitIsNotConnected -> R.string.notification_title_waiting_for_biscuit
+                notificationContent is ServiceNotificationContent.BiscuitCannotScan -> R.string.notification_title_waiting_for_biscuit
+                else -> R.string.notification_title_scanning_with_biscuit
+            }
+        )
         val title = if (powerModeHelper.powerMode() == PowerModeHelper.PowerMode.POWER_SAVING) {
-            context.getString(R.string.app_service_title_power_saving, context.getString(R.string.app_service_title))
+            context.getString(R.string.app_service_title_power_saving, status)
         } else {
-            context.getString(R.string.app_service_title)
+            status
         }
 
         return NotificationCompat.Builder(context, SERVICE_NOTIFICATION_CHANNEL)
             .setContentTitle(title)
             .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setOngoing(true)
+            // Shows how long it's been running
+            .setWhen(session.startTimeMs)
+            .setShowWhen(true)
+            .setUsesChronometer(true)
+            // Android 12+ delays service notifications for 10 seconds by default
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .setSmallIcon(R.drawable.ic_ble)
             .setContentIntent(openAppPendingIntent)
             .addAction(R.drawable.ic_cancel, context.getString(R.string.stop), cancelPendingIntent)
@@ -68,7 +89,6 @@ class NotificationsHelper(
             .setSound(null)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
-            .setSilent(true)
             .build()
     }
 
@@ -180,8 +200,20 @@ class NotificationsHelper(
         )
     }
 
-    fun updateNotification(serviceNotificationContent: ServiceNotificationContent, canelIntent: Intent) {
-        val notification = buildForegroundNotification(serviceNotificationContent, canelIntent)
+    fun notifyScanningIsStopped() {
+        notifyError(
+            title = context.getString(R.string.scanning_is_stopped_title),
+            content = context.getString(R.string.scanning_is_stopped_content),
+            button = null,
+        )
+    }
+
+    fun updateNotification(
+        serviceNotificationContent: ServiceNotificationContent,
+        cancelIntent: Intent,
+        session: ScanSession,
+    ) {
+        val notification = buildForegroundNotification(serviceNotificationContent, cancelIntent, session)
         notificationManager.notify(FOREGROUND_NOTIFICATION_ID, notification)
     }
 
@@ -189,9 +221,16 @@ class NotificationsHelper(
         val channel = NotificationChannel(
             SERVICE_NOTIFICATION_CHANNEL,
             context.getString(R.string.scanner_notification_channel_name),
-            NotificationManager.IMPORTANCE_LOW
-        )
+            // It has no sound, but unlike the low importance the icon always stays in the status bar
+            NotificationManager.IMPORTANCE_DEFAULT
+        ).apply {
+            setSound(null, null)
+            enableVibration(false)
+            setShowBadge(false)
+        }
         notificationManager.createNotificationChannel(channel)
+        // The importance of an existing channel can't be raised, so it was replaced
+        notificationManager.deleteNotificationChannel(OLD_SERVICE_NOTIFICATION_CHANNEL)
     }
 
     private fun createDeviceFoundChannel() {
@@ -212,6 +251,12 @@ class NotificationsHelper(
         notificationManager.createNotificationChannel(channel)
     }
 
+    data class ScanSession(
+        val startTimeMs: Long,
+        val foundDevicesCount: Int,
+        val isBiscuit: Boolean,
+    )
+
     data class NotificationButton(
         val intent: Intent,
         val text: String,
@@ -223,7 +268,7 @@ class NotificationsHelper(
 
         data class TotalDevicesAround(val totalDeviceCount: Int) : ServiceNotificationContent
 
-        data class KnownDevicesAround(val knownDeviceCount: Int) : ServiceNotificationContent
+        data class KnownDevicesAround(val totalDeviceCount: Int, val knownDeviceCount: Int) : ServiceNotificationContent
 
         object BluetoothIsTurnedOff : ServiceNotificationContent
 
@@ -237,7 +282,8 @@ class NotificationsHelper(
     }
 
     companion object {
-        private const val SERVICE_NOTIFICATION_CHANNEL = "service_notification_channel"
+        private const val SERVICE_NOTIFICATION_CHANNEL = "scanner_status_channel"
+        private const val OLD_SERVICE_NOTIFICATION_CHANNEL = "service_notification_channel"
         private const val RADAR_PROFILE_CHANNEL = "radar_profile_channel"
         private const val RADAR_PROFILE_GROUP = "radar_profile_group"
         private const val ERRORS_CHANNEL = "radar_errors_channel"

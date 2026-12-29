@@ -40,6 +40,9 @@ import f.cking.software.utils.graphic.RoundedBox
 import f.cking.software.utils.graphic.Switcher
 import f.cking.software.utils.graphic.ThemedDialog
 import f.cking.software.utils.graphic.agreementDialog
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import kotlinx.coroutines.delay
 import org.koin.androidx.compose.koinViewModel
 
 object SettingsScreen {
@@ -57,6 +60,8 @@ object SettingsScreen {
             ProjectInformationBlock(viewModel = viewModel)
             Spacer(modifier = Modifier.height(8.dp))
             BiscuitBlock(viewModel = viewModel)
+            Spacer(modifier = Modifier.height(8.dp))
+            BackgroundBlock(viewModel = viewModel)
             Spacer(modifier = Modifier.height(8.dp))
             AppSettings(viewModel = viewModel)
             Spacer(modifier = Modifier.height(8.dp))
@@ -273,6 +278,32 @@ object SettingsScreen {
             subtitle = stringResource(R.string.settings_use_gps_subtitle),
             onClick = { viewModel.onUseGpsLocationOnlyClick() }
         )
+    }
+
+    @Composable
+    private fun BackgroundBlock(viewModel: SettingsViewModel) {
+        // It's changed in the system settings, so it has to be checked again when the user is back
+        val isUnrestricted by produceState(initialValue = viewModel.isBatteryUsageUnrestricted()) {
+            while (true) {
+                value = viewModel.isBatteryUsageUnrestricted()
+                delay(1_000)
+            }
+        }
+        RoundedBox {
+            val title = if (isUnrestricted) R.string.background_allowed_title else R.string.background_restricted_title
+            val description = if (isUnrestricted) R.string.background_allowed_description else R.string.background_restricted_description
+            Text(text = stringResource(title), fontWeight = FontWeight.SemiBold)
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(text = stringResource(description), fontWeight = FontWeight.Light)
+            Spacer(modifier = Modifier.height(8.dp))
+            Button(
+                modifier = Modifier.fillMaxWidth(),
+                onClick = { if (isUnrestricted) viewModel.onOpenAppSettingsClick() else viewModel.onAllowBackgroundClick() },
+            ) {
+                val button = if (isUnrestricted) R.string.background_open_settings else R.string.background_allow
+                Text(text = stringResource(button), color = MaterialTheme.colorScheme.onPrimary)
+            }
+        }
     }
 
     @Composable

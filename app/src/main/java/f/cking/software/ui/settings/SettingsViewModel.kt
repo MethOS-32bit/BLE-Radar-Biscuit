@@ -121,6 +121,16 @@ class SettingsViewModel(
         if (!newValue) biscuitScannerHelper.disconnect()
     }
 
+    fun isBatteryUsageUnrestricted(): Boolean = permissionHelper.isBatteryUsageUnrestricted()
+
+    fun onAllowBackgroundClick() {
+        permissionHelper.checkDozeModePermission()
+    }
+
+    fun onOpenAppSettingsClick() {
+        intentHelper.openAppSettings()
+    }
+
     fun onForgetBiscuitClick() {
         biscuitScannerHelper.forgetBiscuit()
         toast(context.getString(R.string.biscuit_forgotten))

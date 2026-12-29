@@ -42,11 +42,13 @@ class PermissionHelper(
         }
     }
 
+    fun isBatteryUsageUnrestricted(): Boolean {
+        return context.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(context.packageName)
+    }
+
     @SuppressLint("BatteryLife")
     fun checkDozeModePermission() {
-        val powerManager = context.getSystemService(PowerManager::class.java)
-        val allowedInDozeMode = powerManager.isIgnoringBatteryOptimizations(context.packageName)
-        if (!allowedInDozeMode) {
+        if (!isBatteryUsageUnrestricted()) {
             val intent = Intent().apply {
                 action = Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS
                 data = Uri.parse("package:${context.packageName}")

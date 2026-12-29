@@ -34,7 +34,14 @@ jobs:
       - name: Run unit tests and build apk
         run: ./gradlew testGithubDebugUnitTest assembleGithubDebug
 
-      # Other branches are only checked
+      # Other branches are not released, but the APK can be downloaded from the run page
+      - name: Upload test apk
+        if: github.ref != 'refs/heads/master'
+        uses: actions/upload-artifact@v4
+        with:
+          name: biscuit-test-apk
+          path: app/build/outputs/apk/github/debug/*.apk
+
       - name: Publish release
         if: github.ref == 'refs/heads/master'
         env:

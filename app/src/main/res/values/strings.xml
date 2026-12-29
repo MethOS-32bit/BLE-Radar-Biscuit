@@ -114,6 +114,21 @@
     <string name="deep_analysis_decline">Cancel</string>
     <string name="deep_analysis_enable">Enable</string>
 
+    <!-- Background scanning -->
+    <string name="notification_title_scanning">Scanning</string>
+    <string name="notification_title_scanning_with_biscuit">Scanning with Biscuit</string>
+    <string name="notification_title_waiting_for_biscuit">Waiting for Biscuit</string>
+    <string name="notification_devices">Nearby: %1$d · Found: %2$d</string>
+    <string name="notification_devices_with_known">Nearby: %1$d (known: %2$d) · Found: %3$d</string>
+    <string name="scanning_is_stopped_title">Scanning has stopped</string>
+    <string name="scanning_is_stopped_content">Open the app to start it again. The reason is in the Journal</string>
+    <string name="background_allowed_title">Background scanning is allowed</string>
+    <string name="background_allowed_description">Android won\'t limit the app to save battery. If scanning still stops, check the battery section of the app settings. Some phones have their own limits there.</string>
+    <string name="background_restricted_title">Android may stop scanning</string>
+    <string name="background_restricted_description">Battery optimization is on for this app. Allow unrestricted battery usage to keep scanning while the screen is off.</string>
+    <string name="background_allow">Allow in background</string>
+    <string name="background_open_settings">Open app settings</string>
+
     <!-- Biscuit -->
     <string name="use_biscuit_title">Scan only with Biscuit</string>
     <string name="use_biscuit_description">Devices are collected only by your Biscuit, the phone\'s own radio is used just to talk to it. Deep analysis and connecting to devices are not available in this mode. Close the Biscuit Manager app first.</string>
