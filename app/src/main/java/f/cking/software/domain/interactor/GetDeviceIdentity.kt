@@ -150,6 +150,7 @@ object GetDeviceIdentity {
         "soundcore" to Identity("Soundcore audio device", DeviceClass.AudioVideo.Uncategorised),
         "Shokz" to Identity("Headphones or earbuds", DeviceClass.AudioVideo.Headphones),
         "HUAWEI WATCH" to Identity("Huawei watch", DeviceClass.Wearable.WristWatch),
+        "OM8-" to Identity("DJI Osmo Mobile 8 gimbal", DeviceClass.Unknown),
         "BlazePod" to Identity("Training light", DeviceClass.Unknown),
         "DP04S" to Identity("Battery monitor", DeviceClass.Unknown),
         "SP04S" to Identity("Battery monitor", DeviceClass.Unknown),
@@ -207,7 +208,11 @@ object GetDeviceIdentity {
     )
 
     fun execute(raw: ByteArray?, name: String?): Identity? {
-        return raw?.let { getByAdvertisement(it, name) } ?: name?.let(::getByName) ?: raw?.let(::getByService)
+        val byAdvertisement = raw?.let { getByAdvertisement(it, name) }
+        // iBeacon is only a format, many products send it, so the name tells more
+        if (byAdvertisement == IBEACON) return name?.let(::getByName) ?: IBEACON
+
+        return byAdvertisement ?: name?.let(::getByName) ?: raw?.let(::getByService)
     }
 
     fun getCompanyIds(raw: ByteArray): List<Int> = getManufacturerFrames(raw).map { it.first }
