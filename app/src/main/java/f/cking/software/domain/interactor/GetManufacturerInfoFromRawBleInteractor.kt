@@ -37,15 +37,9 @@ class GetManufacturerInfoFromRawBleInteractor(
         }
     }
 
+    /** Company identifier is a little-endian 16-bit number */
     private fun decodeId(firstByte: Byte, secondByte: Byte): Int {
-        val encoded: Int = concatTwoBytes(firstByte, secondByte)
-        val shiftValue = when {
-            encoded and 0x0fff == 0x0 -> 12
-            encoded and 0x00ff == 0x0 -> 8
-            encoded and 0x000f == 0x0 -> 4
-            else -> 0
-        }
-        return encoded shr shiftValue
+        return concatTwoBytes(secondByte, firstByte)
     }
 
     companion object {

@@ -1138,5 +1138,5 @@ object BluetoothSIG {
         0x046D to "BEGA Gantenbrink-Leuchten KG",
         0x046E to "Pambor Ltd.",
         0xFFFF to "SPECIAL USE/DEFAULT",
-    )
+    ) + BluetoothSIGExtended.companies
 }

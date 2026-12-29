@@ -66,11 +66,22 @@ abstract class AppDatabase : RoomDatabase() {
             if (!dbFile.exists()) {
                 throw IllegalStateException("The database file doesn't exist")
             }
-            context.contentResolver.openOutputStream(toUri)?.use { outputStream ->
-                dbFile.inputStream().use { inputStream ->
-                    inputStream.copyTo(outputStream)
-                }
-            } ?: throw RuntimeException("Cannot create a backup file stream")
+            // Recent changes are stored in a separate -wal file until a checkpoint, without it the backup may be empty
+            val database = openHelper.writableDatabase
+            val isBusy = database.query("PRAGMA wal_checkpoint(TRUNCATE)").use { it.moveToFirst() && it.getInt(0) != 0 }
+            check(!isBusy) { "The database is busy, try again" }
+
+            // The transaction keeps other writers from changing the file while it's being copied
+            database.beginTransaction()
+            try {
+                context.contentResolver.openOutputStream(toUri)?.use { outputStream ->
+                    dbFile.inputStream().use { inputStream ->
+                        inputStream.copyTo(outputStream)
+                    }
+                } ?: throw RuntimeException("Cannot create a backup file stream")
+            } finally {
+                database.endTransaction()
+            }
         }
     }
 

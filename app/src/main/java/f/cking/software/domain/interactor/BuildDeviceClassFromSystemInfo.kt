@@ -4,6 +4,7 @@ import android.bluetooth.BluetoothClass
 import f.cking.software.domain.model.DeviceClass
 import f.cking.software.domain.model.DeviceData
 import f.cking.software.extract16BitUuid
+import f.cking.software.fromBase64
 
 object BuildDeviceClassFromSystemInfo {
 
@@ -15,10 +16,8 @@ object BuildDeviceClassFromSystemInfo {
     fun execute(deviceData: DeviceData): DeviceClass {
         val systemClass = deviceData.deviceClass
 
-        if (systemClass == null) return DeviceClass.Unknown
-
-        val major = systemClass and MAJOR_BIT_MASK
-        var result = when (major) {
+        val major = systemClass?.and(MAJOR_BIT_MASK)
+        val result = when (major) {
             BluetoothClass.Device.Major.PHONE -> {
                 when (systemClass) {
                     BluetoothClass.Device.PHONE_CELLULAR -> DeviceClass.Phone.Cellular
@@ -108,15 +107,21 @@ object BuildDeviceClassFromSystemInfo {
             else -> DeviceClass.Unknown
         }
 
-        if (result is DeviceClass.Unknown) {
-            result = getCategoryByServiceUuid(deviceData)
-        }
+        // BLE devices usually have no system class, so the type is resolved from what they advertise. Reliable signs go first
+        return result.takeIf { it !is DeviceClass.Unknown }
+            ?: getCategoryByAdvertisement(deviceData)
+    }
 
-        if (result is DeviceClass.Unknown) {
-            result = getCategoryByDeviceName(deviceData)
-        }
+    private fun getCategoryByAdvertisement(deviceData: DeviceData): DeviceClass {
+        val raw = deviceData.rowDataEncoded?.fromBase64()
+        val services = deviceData.servicesUuids.mapNotNull { extract16BitUuid(it)?.lowercase() } +
+                raw?.let(GetDeviceClassFromAdvertisement::getServiceDataUuids).orEmpty()
 
-        return result
+        return services.firstNotNullOfOrNull { SERVICE_UUID_TO_TYPE[it] }
+            ?: raw?.let(GetDeviceClassFromAdvertisement::execute)?.takeIf { it !is DeviceClass.Unknown }
+            ?: getCategoryByDeviceName(deviceData).takeIf { it !is DeviceClass.Unknown }
+            ?: services.firstNotNullOfOrNull { AMBIGUOUS_SERVICE_UUID_TO_TYPE[it] }
+            ?: DeviceClass.Unknown
     }
 
     private fun getCategoryByDeviceName(deviceData: DeviceData): DeviceClass {
@@ -125,26 +130,19 @@ object BuildDeviceClassFromSystemInfo {
         }?.value ?: DeviceClass.Unknown
     }
 
-    private fun getCategoryByServiceUuid(deviceData: DeviceData): DeviceClass {
-        val deviceServicesShorten = deviceData.servicesUuids.map { extract16BitUuid(it).orEmpty().lowercase() }
-
-        val matched: List<DeviceClass> = deviceServicesShorten.mapNotNull { shortenService ->
-            SERVICE_UUID_TO_TYPE[shortenService]
-        }
-
-        return matched.firstOrNull() ?: DeviceClass.Unknown
-    }
-
     private val SERVICE_UUID_TO_TYPE = mapOf(
         // Tracking Tags
-        "fe2c" to DeviceClass.Beacon.AirTag, // apple find my network
         "feed" to DeviceClass.Beacon.Uncategorised, // tile tracker
-        "fd50" to DeviceClass.Beacon.IBeacon, // samsung smart tag
+        "feec" to DeviceClass.Beacon.Uncategorised, // tile tracker
+        "fd59" to DeviceClass.Beacon.SmartTag, // samsung smart tag
+        "fd5a" to DeviceClass.Beacon.SmartTag, // samsung smart tag
+        "fcb2" to DeviceClass.Beacon.Uncategorised, // unwanted tracking alerts standard (DULT)
+        "feaa" to DeviceClass.Beacon.Uncategorised, // eddystone
+        "fd5f" to DeviceClass.Wearable.Glasses, // meta glasses and headsets
         "181a" to DeviceClass.Beacon.Uncategorised,
         "fe9a" to DeviceClass.Beacon.Uncategorised,
         "1843" to DeviceClass.AudioVideo.Uncategorised,// audio input control service
         "1858" to DeviceClass.AudioVideo.Uncategorised,// gaming audio service
-        "180f" to DeviceClass.AudioVideo.Uncategorised,// "Battery Service (common in wireless earbuds and headphones)",
         "1844" to DeviceClass.AudioVideo.Uncategorised,// "Battery Service (common in wireless earbuds and headphones)",
         "180d" to DeviceClass.Health.HeartPulseRate,// "Heart Rate Monitor (wearable, fitness tracker)",
         "180c" to DeviceClass.Health.Uncategorised,// "Cycling Speed and Cadence Sensor",
@@ -152,14 +150,19 @@ object BuildDeviceClassFromSystemInfo {
         "181f" to DeviceClass.Health.Glucose,//"Continuous Glucose Monitor",
         "1810" to DeviceClass.Health.BloodPressure,//"Blood Pressure Monitor",
         "1809" to DeviceClass.Health.Thermometer,//"Thermometer",
-        "181c" to DeviceClass.Health.PulseOximeter,//"Blood Oxygen Sensor (Pulse Oximeter)",
+        "181d" to DeviceClass.Health.Weighing,//"Weight Scale",
         "1822" to DeviceClass.Health.PulseOximeter,//"Pulse Oximeter",
         "1812" to DeviceClass.Peripheral.Keyboard,//"Human Interface Device (HID - Keyboard, Mouse, Gamepad)",
         "1824" to DeviceClass.Peripheral.Uncategorised,//"Transport Discovery (Smart Remote, Controller)",
-        "183E" to DeviceClass.Health.Uncategorised,//"Physical Activity Monitor",
+        "183e" to DeviceClass.Health.Uncategorised,//"Physical Activity Monitor",
         "1840" to DeviceClass.Health.Uncategorised,//"Generic Health Sensor",
         "1851" to DeviceClass.AudioVideo.Uncategorised, // "Media Control Service",
         "1853" to DeviceClass.AudioVideo.Uncategorised, // Common Audio Service,
+    )
+
+    // Too many different devices have it, so it's used only if there is nothing better
+    private val AMBIGUOUS_SERVICE_UUID_TO_TYPE = mapOf(
+        "180f" to DeviceClass.AudioVideo.Uncategorised,// "Battery Service (common in wireless earbuds and headphones)",
     )
 
     private val NAME_SUBSTRING_TO_TYPE = mapOf(
