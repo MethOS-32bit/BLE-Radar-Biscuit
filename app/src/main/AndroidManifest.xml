@@ -61,6 +61,10 @@
             android:foregroundServiceType="location|connectedDevice" />
 
         <receiver
+            android:name=".service.ScanWatchdogReceiver"
+            android:exported="false" />
+
+        <receiver
             android:name=".service.BootBroadcastReceiver"
             android:enabled="true"
             android:exported="true"

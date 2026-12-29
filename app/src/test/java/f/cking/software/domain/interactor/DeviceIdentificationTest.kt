@@ -68,6 +68,8 @@ class DeviceIdentificationTest {
         checkLabel("11071bc5d5a50200a685e5113539a0bb5afd", null)
         checkLabel("03035afd", "Samsung SmartTag")
         checkLabel("1bffb5b513524634355a553142314839353032343164000100003ef611", "EcoFlow power equipment")
+        checkLabel("02011a1a1600fe016bbcd5310943082c0a8e9b665044507630300302001f", "Amazon Echo or other Amazon device")
+        checkLabel("020106020a03110712a24d2efe14488e93d2173cffe00000", "Solar inverter")
         checkLabel("07ff474f4f445745", "Solar inverter")
         checkLabel("07ffe1021000f0a3", "Solar or battery equipment")
         checkLabel("02011819ff7500021834a113abdb7bc5a1031cfc7e9f52f813fcbd6a67", "Samsung TV")

@@ -19,6 +19,7 @@ class BootBroadcastReceiver : BroadcastReceiver() {
     private val permissionHelper: PermissionHelper by inject(PermissionHelper::class.java)
     private val settingsRepository: SettingsRepository by inject(SettingsRepository::class.java)
     private val saveReportInteractor: SaveReportInteractor by inject(SaveReportInteractor::class.java)
+    private val scanWatchdog: ScanWatchdog by inject(ScanWatchdog::class.java)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     override fun onReceive(context: Context, intent: Intent) {
@@ -48,6 +49,8 @@ class BootBroadcastReceiver : BroadcastReceiver() {
                     )
                 )
             }
+        } else {
+            scanWatchdog.onPhoneRestartedWithoutResuming()
         }
     }
 

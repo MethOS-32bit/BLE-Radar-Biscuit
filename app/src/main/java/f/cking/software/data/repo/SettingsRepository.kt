@@ -139,6 +139,22 @@ class SettingsRepository(
         sharedPreferences.edit { putBoolean(KEY_WAKE_UP_SCREEN_WHILE_SCANNING, value) }
     }
 
+    fun getScannerShouldRun(): Boolean {
+        return sharedPreferences.getBoolean(KEY_SCANNER_SHOULD_RUN, false)
+    }
+
+    fun setScannerShouldRun(value: Boolean) {
+        sharedPreferences.edit { putBoolean(KEY_SCANNER_SHOULD_RUN, value) }
+    }
+
+    fun getScannerLastAliveTime(): Long {
+        return sharedPreferences.getLong(KEY_SCANNER_LAST_ALIVE_TIME, 0L)
+    }
+
+    fun setScannerLastAliveTime(value: Long) {
+        sharedPreferences.edit { putLong(KEY_SCANNER_LAST_ALIVE_TIME, value) }
+    }
+
     fun getUseBiscuit(): Boolean {
         return sharedPreferences.getBoolean(KEY_USE_BISCUIT, TheAppConfig.USE_BISCUIT)
     }
@@ -170,6 +186,8 @@ class SettingsRepository(
         private const val KEY_DISCLAIMER_WAS_ACCEPTED = "key_disclaimer_was_accepted"
         private const val KEY_WHAT_IS_THIS_APP_FOR_WAS_SHOWN = "what_is_this_app_for_was_shown"
         private const val KEY_WAKE_UP_SCREEN_WHILE_SCANNING = "key_wake_up_screen_while_scanning"
+        private const val KEY_SCANNER_SHOULD_RUN = "key_scanner_should_run"
+        private const val KEY_SCANNER_LAST_ALIVE_TIME = "key_scanner_last_alive_time"
         private const val KEY_USE_BISCUIT = "key_use_biscuit"
         private const val KEY_BISCUIT_ADDRESS = "key_biscuit_address"
 

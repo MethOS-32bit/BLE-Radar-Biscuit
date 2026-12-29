@@ -51,6 +51,7 @@ class BgScanService : Service() {
     private val locationProvider: LocationProvider by inject()
     private val notificationsHelper: NotificationsHelper by inject()
     private val powerModeHelper: PowerModeHelper by inject()
+    private val scanWatchdog: ScanWatchdog by inject()
 
     private val saveOrMergeBatchInteractor: SaveOrMergeBatchInteractor by inject()
     private val checkBatchForRadarMatchesInteractor: CheckBatchForRadarMatchesInteractor by inject()
@@ -111,6 +112,7 @@ class BgScanService : Service() {
         if (failureScanCounter.incrementAndGet() >= MAX_FAILURE_SCANS_TO_CLOSE) {
             reportError(RuntimeException("Ble Scan service has been stopped after $MAX_FAILURE_SCANS_TO_CLOSE errors"))
             notificationsHelper.notifyScanningIsStopped()
+            scanWatchdog.onScannerStopped()
             stopSelf()
         } else {
             scheduleNextScan()
@@ -121,6 +123,7 @@ class BgScanService : Service() {
 
         if (intent != null && intent.action == ACTION_STOP_SERVICE) {
             Timber.d("Background service close action handled")
+            scanWatchdog.onScannerStopped()
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
         } else if (intent != null && intent.action == ACTION_SCAN_NOW) {
@@ -128,20 +131,21 @@ class BgScanService : Service() {
             scan()
         } else {
             Timber.d("Background service launched")
+            scanWatchdog.reportInterruption()
             try {
-                startForeground(
-                    NotificationsHelper.FOREGROUND_NOTIFICATION_ID,
-                    notificationsHelper.buildForegroundNotification(
-                        NotificationsHelper.ServiceNotificationContent.NoDataYet,
-                        createCloseServiceIntent(this),
-                        currentSession(),
-                    ),
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE or ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION,
-                )
+                try {
+                    startForegroundWithType(ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE or ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
+                } catch (e: SecurityException) {
+                    // Location can't be used after a restart in background without the background location permission
+                    Timber.w(e)
+                    startForegroundWithType(ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
+                }
+                scanWatchdog.onScannerStarted()
             } catch (e: Exception) {
                 reportError(e)
                 Toast.makeText(this, R.string.unable_to_run_service_erro_toast, Toast.LENGTH_LONG).show()
                 notificationsHelper.notifyScanningIsStopped()
+                scanWatchdog.onScannerStopped()
                 stopSelf()
                 return START_NOT_STICKY
             }
@@ -149,6 +153,7 @@ class BgScanService : Service() {
             permissionHelper.checkOrRequestPermission(
                 onRequestPermissions = { _, _, _ ->
                     reportError(IllegalStateException("BLE Service is started but permissins are not granted"))
+                    scanWatchdog.onScannerStopped()
                     stopSelf()
                 },
                 onPermissionGranted = {
@@ -174,6 +179,18 @@ class BgScanService : Service() {
         handler.removeCallbacks(nextScanRunnable)
         notificationsHelper.cancel(NotificationsHelper.FOREGROUND_NOTIFICATION_ID)
         if (wakeLock.isHeld) wakeLock.release()
+    }
+
+    private fun startForegroundWithType(type: Int) {
+        startForeground(
+            NotificationsHelper.FOREGROUND_NOTIFICATION_ID,
+            notificationsHelper.buildForegroundNotification(
+                NotificationsHelper.ServiceNotificationContent.NoDataYet,
+                createCloseServiceIntent(this),
+                currentSession(),
+            ),
+            type,
+        )
     }
 
     private fun currentSession() = NotificationsHelper.ScanSession(
@@ -334,6 +351,7 @@ class BgScanService : Service() {
     private fun scheduleNextScan() {
         if (isDestroyed) return
         updateState(ScannerState.IDLING)
+        scanWatchdog.onScannerAlive()
         val interval = powerModeHelper.powerMode().scanInterval
         handler.removeCallbacks(nextScanRunnable)
         handler.postDelayed(nextScanRunnable, interval)

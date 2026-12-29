@@ -17,6 +17,7 @@ import f.cking.software.data.repo.JournalRepository
 import f.cking.software.data.repo.LocationRepository
 import f.cking.software.data.repo.RadarProfilesRepository
 import f.cking.software.data.repo.SettingsRepository
+import f.cking.software.service.ScanWatchdog
 import f.cking.software.data.repo.TagsRepository
 import kotlinx.coroutines.CoroutineScope
 import org.koin.dsl.module
@@ -30,6 +31,7 @@ class DataModule(
         single { globalScope }
         single { BleScannerHelper(get(), get(), get(), get()) }
         single { BiscuitScannerHelper(get(), get(), get(), get()) }
+        single { ScanWatchdog(get(), get(), get(), get(), get()) }
         single { BleFiltersProvider(get()) }
         single { get<Context>().getSharedPreferences(sharedPreferencesName, MODE_PRIVATE) }
         single { SettingsRepository(get()) }
