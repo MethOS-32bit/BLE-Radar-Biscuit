@@ -21,6 +21,9 @@ object GetDeviceIdentity {
 
     private const val MICROSOFT_ID = 0x0006
     private const val SAMSUNG_ID = 0x0075
+    private const val GOPRO_ID = 0x02F2
+    private const val SHOKZ_ID = 0x0CAC
+    private const val WELLINGTON_ID = 0x0578
     private const val DYSON_ID = 0x0A12
     private const val HOLMAN_ID = 0x0374
     private const val VICTRON_ID = 0x02E1
@@ -41,8 +44,6 @@ object GetDeviceIdentity {
     private const val APPLE_NEARBY_INFO = 0x10
     private const val APPLE_FIND_MY = 0x12
     private const val APPLE_IBEACON_LENGTH = 0x15
-    private const val APPLE_NEARBY_INFO_WATCH_LENGTH = 5
-    private const val APPLE_NEARBY_INFO_IPAD_LENGTH = 6
     const val ORBIT_ID = 0x047F // is registered to another company, but it's what Orbit devices send
 
     private const val TYPE_TX_POWER = 0x0A.toByte()
@@ -86,6 +87,7 @@ object GetDeviceIdentity {
         "4500000198b74e29a03f1601746430" to Identity("Pool equipment", DeviceClass.Unknown),
         "c521f0000d704d4f8e4340d84c50ab38" to Identity("Irrigation controller", DeviceClass.Unknown),
         "fd50" to Identity("Smart home device", DeviceClass.Unknown), // Tuya
+        "cbbfe0e1f7f3420684e084cbb3d09dfc" to Identity("Android TV", DeviceClass.AudioVideo.VideoDisplayAndLoudspeaker),
         "fe78" to Identity("HP printer", DeviceClass.Unknown),
         "ff09" to Identity("Anker power equipment", DeviceClass.Unknown),
         "febe" to Identity("Bose speaker or headphones", DeviceClass.AudioVideo.Uncategorised),
@@ -110,6 +112,9 @@ object GetDeviceIdentity {
         "70mai" to Identity("Dash cam", DeviceClass.AudioVideo.VideoCamera),
         "Tesla Keyfob" to Identity("Car key", DeviceClass.Unknown),
         "CarKey" to Identity("Car key", DeviceClass.Unknown),
+        "BYD" to Identity("BYD car", DeviceClass.AudioVideo.CarAudio),
+        "DashView" to Identity("Dash cam", DeviceClass.AudioVideo.VideoCamera),
+        "CelFi" to Identity("Mobile signal booster", DeviceClass.Unknown),
         "WLA-" to Identity("Solar inverter", DeviceClass.Unknown), // GoodWe
         "Aiper" to Identity("Robot cleaner", DeviceClass.Toy.Robot),
         "BMS-" to Identity("Battery monitor", DeviceClass.Unknown),
@@ -172,7 +177,9 @@ object GetDeviceIdentity {
         val apple = frames.filter { it.first == ManufacturerInfo.APPLE_ID }.flatMap { parseAppleMessages(it.second, txPower) }
         if (apple.isNotEmpty()) {
             // Models of AirPods are not in the list, they are as specific as possible
-            return apple.minBy { APPLE_PRIORITY.indexOf(it) }
+            val identity = apple.minBy { APPLE_PRIORITY.indexOf(it) }
+            // A watch has no overflow area, so it's an iPhone with similar flags
+            return if (identity == APPLE_WATCH && IOS_DEVICE in apple) IPHONE else identity
         }
 
         return frames.firstNotNullOfOrNull { (companyId, payload) ->
@@ -181,6 +188,9 @@ object GetDeviceIdentity {
                 SAMSUNG_ID -> SAMSUNG_PREFIXES.firstOrNull { (prefix, _) -> payload.take(prefix.size) == prefix }?.second
                 IROBOT_ID -> Identity("Robot cleaner", DeviceClass.Toy.Robot)
                 TUYA_ID -> Identity("Smart home device", DeviceClass.Unknown)
+                GOPRO_ID -> Identity("GoPro camera", DeviceClass.AudioVideo.VideoCamera)
+                SHOKZ_ID -> Identity("Headphones or earbuds", DeviceClass.AudioVideo.Headphones)
+                WELLINGTON_ID -> Identity("Commercial fridge", DeviceClass.Unknown)
                 DYSON_ID -> Identity("Dyson appliance", DeviceClass.Unknown)
                 HOLMAN_ID -> Identity("Irrigation controller", DeviceClass.Unknown)
                 VICTRON_ID -> Identity("Solar or battery equipment", DeviceClass.Unknown)
@@ -247,17 +257,17 @@ object GetDeviceIdentity {
     }
 
     /**
-     * The model is not declared, but iPhone, iPad and Apple Watch differ in the flags and the transmission power.
+     * The model is not declared, but it can be resolved by the flags and the transmission power. The rules were checked
+     * on devices with known names. The strongest sign is the primary device flag, usually only iPhones have it.
      */
     private fun parseNearbyInfo(value: List<Int>, txPower: Int?): Identity {
+        val isPrimary = (value.firstOrNull() ?: 0) and 0x10 != 0
         val flags = value.getOrNull(1)
         return when {
-            value.size == APPLE_NEARBY_INFO_WATCH_LENGTH && (flags == 0x98 || flags == 0x18) -> APPLE_WATCH
-            txPower == null -> APPLE_PERSONAL
+            flags == 0x98 || (flags == 0x18 && !isPrimary) -> APPLE_WATCH
             txPower == 0x11 -> IPAD
-            txPower == 0x07 || txPower == 0x08 -> IPHONE
-            value.size == APPLE_NEARBY_INFO_IPAD_LENGTH && flags == 0x1D -> IPAD_OR_MAC
-            value.size >= APPLE_NEARBY_INFO_IPAD_LENGTH && flags in IPHONE_FLAGS -> IPHONE
+            isPrimary || flags in IPHONE_FLAGS || txPower == 0x07 || txPower == 0x08 -> IPHONE
+            flags == 0x1D -> IPAD_OR_MAC
             else -> APPLE_PERSONAL
         }
     }
