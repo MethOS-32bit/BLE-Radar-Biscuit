@@ -44,6 +44,7 @@ class BiscuitScannerHelper(
 
     private val mutex = Mutex()
     private val collector = BiscuitDetectionCollector()
+    private val scanTracker = BiscuitScanTracker { System.nanoTime() / 1_000_000 }
     private val stateFlow = MutableStateFlow(State.DISCONNECTED)
 
     @Volatile
@@ -64,7 +65,7 @@ class BiscuitScannerHelper(
         try {
             val activeConnection = getOrOpenConnection()
             val receivedLinesBefore = activeConnection.receivedLines
-            restartScan(activeConnection)
+            ensureScanning(activeConnection)
 
             delay(powerModeHelper.powerMode().scanDuration)
 
@@ -117,7 +118,7 @@ class BiscuitScannerHelper(
             val device = findBiscuit()
 
             stateFlow.value = State.CONNECTING
-            val newConnection = BiscuitConnection(appContext, device, scope, collector::add)
+            val newConnection = BiscuitConnection(appContext, device, scope, ::onDetection)
             newConnection.open()
 
             connection = newConnection
@@ -130,11 +131,29 @@ class BiscuitScannerHelper(
         }
     }
 
-    /**
-     * The firmware is not documented to repeat devices which were already reported during the same scan,
-     * so the scan is restarted for each batch to get a fresh list and signal level.
-     */
+    private fun onDetection(detection: BiscuitMessage.Detection) {
+        scanTracker.onDetection(detection.address)
+        collector.add(detection)
+    }
+
+    private suspend fun ensureScanning(connection: BiscuitConnection) {
+        if (scanTracker.canContinue()) return
+
+        START_RETRY_DELAYS_MS.forEach { retryDelay ->
+            try {
+                restartScan(connection)
+                return
+            } catch (e: BiscuitScanRejectedException) {
+                // The firmware may need some time to release the radio after the previous scan
+                Timber.tag(TAG).w(e, "Retry in $retryDelay ms")
+                delay(retryDelay)
+            }
+        }
+        restartScan(connection)
+    }
+
     private suspend fun restartScan(connection: BiscuitConnection) {
+        scanTracker.reset()
         connection.sendAndAwait(BiscuitProtocol.COMMAND_STOP_SCAN, STOP_TIMEOUT_MS) {
             it is BiscuitMessage.Status && it.code == BiscuitProtocol.STATUS_READY
         }
@@ -142,13 +161,15 @@ class BiscuitScannerHelper(
             it is BiscuitMessage.Response && it.command == "sniffbt"
         }
         if (response is BiscuitMessage.Response && !response.isAccepted) {
-            throw BiscuitException("Biscuit has rejected the scan: ${response.details}")
+            throw BiscuitScanRejectedException(response.details)
         }
+        scanTracker.onScanStarted()
     }
 
     private fun closeConnection() {
         connection?.close()
         connection = null
+        scanTracker.reset()
         stateFlow.value = State.DISCONNECTED
     }
 
@@ -205,5 +226,6 @@ class BiscuitScannerHelper(
         private const val FIRST_SEARCH_TIMEOUT_MS = 5_000L
         private const val STOP_TIMEOUT_MS = 1_500L
         private const val START_TIMEOUT_MS = 2_000L
+        private val START_RETRY_DELAYS_MS = listOf(1_000L, 3_000L)
     }
 }

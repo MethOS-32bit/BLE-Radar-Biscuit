@@ -259,3 +259,5 @@ class BiscuitConnection(
 }
 
 open class BiscuitException(message: String) : RuntimeException(message)
+
+class BiscuitScanRejectedException(details: String) : BiscuitException("Biscuit has rejected the scan: $details")

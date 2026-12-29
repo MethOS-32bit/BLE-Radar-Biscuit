@@ -88,6 +88,7 @@ object GetDeviceIdentity {
         "c521f0000d704d4f8e4340d84c50ab38" to Identity("Irrigation controller", DeviceClass.Unknown),
         "fd50" to Identity("Smart home device", DeviceClass.Unknown), // Tuya
         "cbbfe0e1f7f3420684e084cbb3d09dfc" to Identity("Android TV", DeviceClass.AudioVideo.VideoDisplayAndLoudspeaker),
+        "3e1d50cd7e3e427d8e1cb78aa87fe624" to Identity("Amazon device or app", DeviceClass.Unknown),
         "fe78" to Identity("HP printer", DeviceClass.Unknown),
         "ff09" to Identity("Anker power equipment", DeviceClass.Unknown),
         "febe" to Identity("Bose speaker or headphones", DeviceClass.AudioVideo.Uncategorised),
@@ -112,6 +113,7 @@ object GetDeviceIdentity {
         "70mai" to Identity("Dash cam", DeviceClass.AudioVideo.VideoCamera),
         "Tesla Keyfob" to Identity("Car key", DeviceClass.Unknown),
         "CarKey" to Identity("Car key", DeviceClass.Unknown),
+        "ARBCAN" to Identity("Car accessory", DeviceClass.AudioVideo.CarAudio),
         "BYD" to Identity("BYD car", DeviceClass.AudioVideo.CarAudio),
         "DashView" to Identity("Dash cam", DeviceClass.AudioVideo.VideoCamera),
         "CelFi" to Identity("Mobile signal booster", DeviceClass.Unknown),

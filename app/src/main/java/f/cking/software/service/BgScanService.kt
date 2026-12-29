@@ -10,6 +10,7 @@ import android.os.Looper
 import android.widget.Toast
 import f.cking.software.R
 import f.cking.software.data.biscuit.BiscuitException
+import f.cking.software.data.biscuit.BiscuitScanRejectedException
 import f.cking.software.data.biscuit.BiscuitScannerHelper
 import f.cking.software.data.helpers.BleScannerHelper
 import f.cking.software.data.helpers.LocationProvider
@@ -58,7 +59,7 @@ class BgScanService : Service() {
     private var locationDisabledWasReported: Boolean = false
     private var bluetoothDisabledWasReported: Boolean = false
     private var backgroundLocationRestrictedWasReported: Boolean = false
-    private var biscuitFailureWasReported: Boolean = false
+    private var reportedBiscuitFailure: String? = null
     private var observeScreenBrightnessJob: Job? = null
     private val nextScanRunnable = Runnable {
         scan()
@@ -185,17 +186,22 @@ class BgScanService : Service() {
     private suspend fun scanWithBiscuit() {
         try {
             val batch = biscuitScannerHelper.collectBatch() ?: return // the previous one is still in progress
-            biscuitFailureWasReported = false
+            reportedBiscuitFailure = null
             handleScanResult(batch)
         } catch (e: BiscuitException) {
             // Biscuit may be out of range or charging, so keep trying instead of stopping the service
             Timber.w(e)
-            if (!biscuitFailureWasReported) {
+            // Each kind of failure is reported once until the Biscuit works again
+            if (reportedBiscuitFailure != e.message) {
                 reportError(e)
-                biscuitFailureWasReported = true
+                reportedBiscuitFailure = e.message
             }
             notificationsHelper.updateNotification(
-                NotificationsHelper.ServiceNotificationContent.BiscuitIsNotConnected,
+                if (e is BiscuitScanRejectedException) {
+                    NotificationsHelper.ServiceNotificationContent.BiscuitCannotScan
+                } else {
+                    NotificationsHelper.ServiceNotificationContent.BiscuitIsNotConnected
+                },
                 createCloseServiceIntent(this)
             )
             scheduleNextScan()
