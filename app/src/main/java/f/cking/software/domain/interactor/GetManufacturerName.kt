@@ -19,6 +19,10 @@ object GetManufacturerName {
         "fe61" to "Logitech",
         "fe07" to "Sonos Inc",
         "425944204155544f" to "BYD Auto",
+        "fd59" to "Samsung Electronics Co. Ltd.",
+        "fd5a" to "Samsung Electronics Co. Ltd.",
+        "fd69" to "Samsung Electronics Co. Ltd.",
+        "4500000198b74e29a03f1601746430" to "Fabtronics Australia Pty Ltd",
     )
 
     /** Vendors which use an identifier that is not theirs */

@@ -35,8 +35,13 @@ data class DeviceData(
         BuildDeviceClassFromSystemInfo.execute(this)
     }
 
+    /** Some devices fill the name with invisible characters */
+    private val readableName: String? by lazy {
+        name?.filterNot { it.isISOControl() }?.takeIf { it.isNotBlank() }
+    }
+
     val resolvedName: String? by lazy {
-        metadata?.buildDisplayName()?.takeIf { it.isNotBlank() } ?: name
+        metadata?.buildDisplayName()?.takeIf { it.isNotBlank() } ?: readableName
     }
 
     val resolvedManufacturerName by lazy {
@@ -55,7 +60,7 @@ data class DeviceData(
 
     fun buildDisplayName(): String {
         return customName?.takeIf { it.isNotBlank() }
-            ?: name
+            ?: readableName
             ?: metadata?.buildDisplayName()?.takeIf { it.isNotBlank() }
             ?: identity?.let { "${it.label} ($address)" }
             ?: address

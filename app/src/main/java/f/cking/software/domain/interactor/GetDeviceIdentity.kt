@@ -21,6 +21,8 @@ object GetDeviceIdentity {
 
     private const val MICROSOFT_ID = 0x0006
     private const val SAMSUNG_ID = 0x0075
+    private const val DYSON_ID = 0x0A12
+    private const val HOLMAN_ID = 0x0374
     private const val VICTRON_ID = 0x02E1
     private const val FABTRONICS_ID = 0x0447
     const val GOODWE_ID = 0x4F47 // not registered, it is the beginning of "GOODWE" in ASCII
@@ -58,13 +60,14 @@ object GetDeviceIdentity {
     private val FIND_MY_ACCESSORY = Identity("Find My accessory", DeviceClass.Beacon.Uncategorised)
     private val IPHONE = Identity("iPhone", DeviceClass.Phone.Smartphone)
     private val IPAD = Identity("iPad", DeviceClass.Phone.Smartphone)
+    private val IPAD_OR_MAC = Identity("iPad or Mac", DeviceClass.Computer.Uncategorised)
     private val IOS_DEVICE = Identity("iPhone or iPad", DeviceClass.Phone.Smartphone)
     private val APPLE_PERSONAL = Identity("iPhone, iPad or Mac", DeviceClass.Phone.Uncategorised)
     private val APPLE_DEVICE = Identity("Apple device", DeviceClass.Unknown)
 
     /** The same device sends messages of different types, the most specific one wins */
     private val APPLE_PRIORITY =
-        listOf(TESLA, IBEACON, AIRTAG, AIRPODS, APPLE_WATCH, FIND_MY_ACCESSORY, IPAD, IPHONE, IOS_DEVICE, APPLE_PERSONAL, APPLE_DEVICE)
+        listOf(TESLA, IBEACON, AIRTAG, AIRPODS, APPLE_WATCH, FIND_MY_ACCESSORY, IPAD, IPHONE, IPAD_OR_MAC, IOS_DEVICE, APPLE_PERSONAL, APPLE_DEVICE)
 
     private val SAMSUNG_TV = Identity("Samsung TV", DeviceClass.AudioVideo.VideoDisplayAndLoudspeaker)
     private val SAMSUNG_PREFIXES = listOf(
@@ -80,6 +83,11 @@ object GetDeviceIdentity {
     private val SERVICES = listOf(
         "4fafc2011fb5459e8fccc5c9c331914b" to Identity("Biscuit scanner", DeviceClass.Unknown),
         "425944204155544f" to Identity("BYD car", DeviceClass.AudioVideo.CarAudio), // "BYD AUTO" in ASCII
+        "4500000198b74e29a03f1601746430" to Identity("Pool equipment", DeviceClass.Unknown),
+        "c521f0000d704d4f8e4340d84c50ab38" to Identity("Irrigation controller", DeviceClass.Unknown),
+        "fd50" to Identity("Smart home device", DeviceClass.Unknown), // Tuya
+        "fe78" to Identity("HP printer", DeviceClass.Unknown),
+        "ff09" to Identity("Anker power equipment", DeviceClass.Unknown),
         "febe" to Identity("Bose speaker or headphones", DeviceClass.AudioVideo.Uncategorised),
         "fe07" to Identity("Sonos speaker", DeviceClass.AudioVideo.Loudspeaker),
         "fddf" to Identity("JBL audio device", DeviceClass.AudioVideo.Uncategorised),
@@ -102,6 +110,11 @@ object GetDeviceIdentity {
         "70mai" to Identity("Dash cam", DeviceClass.AudioVideo.VideoCamera),
         "Tesla Keyfob" to Identity("Car key", DeviceClass.Unknown),
         "CarKey" to Identity("Car key", DeviceClass.Unknown),
+        "WLA-" to Identity("Solar inverter", DeviceClass.Unknown), // GoodWe
+        "Aiper" to Identity("Robot cleaner", DeviceClass.Toy.Robot),
+        "BMS-" to Identity("Battery monitor", DeviceClass.Unknown),
+        "Minn Kota" to Identity("Boat motor", DeviceClass.Unknown),
+        "Klipsch" to Identity("Speaker", DeviceClass.AudioVideo.Loudspeaker),
         "PWS" to Identity("Weather station", DeviceClass.Unknown), // personal weather station
         "TPMS" to Identity("Tyre pressure sensor", DeviceClass.AudioVideo.CarAudio),
         "Sonicare" to Identity("Electric toothbrush", DeviceClass.Health.Uncategorised),
@@ -168,6 +181,8 @@ object GetDeviceIdentity {
                 SAMSUNG_ID -> SAMSUNG_PREFIXES.firstOrNull { (prefix, _) -> payload.take(prefix.size) == prefix }?.second
                 IROBOT_ID -> Identity("Robot cleaner", DeviceClass.Toy.Robot)
                 TUYA_ID -> Identity("Smart home device", DeviceClass.Unknown)
+                DYSON_ID -> Identity("Dyson appliance", DeviceClass.Unknown)
+                HOLMAN_ID -> Identity("Irrigation controller", DeviceClass.Unknown)
                 VICTRON_ID -> Identity("Solar or battery equipment", DeviceClass.Unknown)
                 FABTRONICS_ID -> Identity("Pool equipment", DeviceClass.Unknown)
                 GOODWE_ID -> Identity("Solar inverter", DeviceClass.Unknown)
@@ -241,7 +256,7 @@ object GetDeviceIdentity {
             txPower == null -> APPLE_PERSONAL
             txPower == 0x11 -> IPAD
             txPower == 0x07 || txPower == 0x08 -> IPHONE
-            value.size == APPLE_NEARBY_INFO_IPAD_LENGTH && flags == 0x1D -> IPAD
+            value.size == APPLE_NEARBY_INFO_IPAD_LENGTH && flags == 0x1D -> IPAD_OR_MAC
             value.size >= APPLE_NEARBY_INFO_IPAD_LENGTH && flags in IPHONE_FLAGS -> IPHONE
             else -> APPLE_PERSONAL
         }

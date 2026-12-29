@@ -48,7 +48,7 @@ class DeviceIdentificationTest {
     @Test
     fun `labels of real devices`() {
         checkLabel("02011a0aff4c0010052498ab696c020a00", "Apple Watch")
-        checkLabel("02011a020a0c0bff4c0010060c1dfc4eee38", "iPad")
+        checkLabel("02011a020a0c0bff4c0010060c1dfc4eee38", "iPad or Mac")
         checkLabel("02011a020a080cff4c001007731f1fa95a802814ff4c000100000000000000000000000080000000", "iPhone")
         checkLabel("1aff4c0012026e000711061b1d92385b3e843d25c77290b7b5f1da", "AirPods or Beats")
         checkLabel("1eff4c0012196ab7f1250c1ee477d3859efc72a1f253280cbd90cfb99d0126", "Find My accessory")
@@ -59,6 +59,8 @@ class DeviceIdentificationTest {
         checkLabel("02011a1bff4c000c0e00d31f0dced54b3e2a5462c4e47310067e1d9c2f9e08", "iPhone, iPad or Mac") // no power
         checkLabel("0201061aff4c00021574278bdab64445208f0c720eaf0599350000b73dc5", "Tesla car")
         checkLabel("02010611069ecadc240ee5a9e04f545541204459420909425944", "BYD car")
+        checkLabel("02011a020a0c0bff4c001006011d1249db38", "iPad or Mac") // is a Mac
+        checkLabel("030378fe", "HP printer")
         checkLabel("07ff474f4f445745", "Solar inverter")
         checkLabel("07ffe1021000f0a3", "Solar or battery equipment")
         checkLabel("02011819ff7500021834a113abdb7bc5a1031cfc7e9f52f813fcbd6a67", "Samsung TV")
