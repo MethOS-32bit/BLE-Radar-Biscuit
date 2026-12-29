@@ -18,10 +18,13 @@ object GetDeviceIdentity {
 
     private const val TYPE_SERVICE_DATA_16 = 0x16.toByte()
     private const val TYPE_MANUFACTURER = 0xFF.toByte()
+    private const val TYPE_MESH_BEACON = 0x2B.toByte()
 
     private const val MICROSOFT_ID = 0x0006
     private const val SAMSUNG_ID = 0x0075
     const val ECOFLOW_ID = 0xB5B5 // not registered
+    private const val GARMIN_ID = 0x0087
+    private const val HAIER_ID = 0x0929
     private const val GOPRO_ID = 0x02F2
     private const val SHOKZ_ID = 0x0CAC
     private const val WELLINGTON_ID = 0x0578
@@ -92,6 +95,10 @@ object GetDeviceIdentity {
         "3e1d50cd7e3e427d8e1cb78aa87fe624" to Identity("Amazon device or app", DeviceClass.Unknown),
         "fe00" to Identity("Amazon Echo or other Amazon device", DeviceClass.Unknown),
         "0000e0ff3c17d2938e4814fe2e4da212" to Identity("Solar inverter", DeviceClass.Unknown), // GoodWe
+        "a201" to Identity("Smart home device", DeviceClass.Unknown), // Tuya
+        "fe0f" to Identity("Philips Hue light", DeviceClass.Unknown),
+        "fd62" to Identity("Fitbit", DeviceClass.Wearable.WristWatch),
+        "fea0" to Identity("Google Home or Chromecast", DeviceClass.Unknown),
         "fe78" to Identity("HP printer", DeviceClass.Unknown),
         "ff09" to Identity("Anker power equipment", DeviceClass.Unknown),
         "febe" to Identity("Bose speaker or headphones", DeviceClass.AudioVideo.Uncategorised),
@@ -109,6 +116,20 @@ object GetDeviceIdentity {
     )
 
     private val NAMES = listOf(
+        // It goes before TVs because of names like "OLED gradient lightstrip"
+        "lightstrip" to Identity("Smart light", DeviceClass.Unknown),
+        "Bose" to Identity("Bose speaker or headphones", DeviceClass.AudioVideo.Uncategorised),
+        "XRS-3" to Identity("UHF CB radio", DeviceClass.Unknown), // GME
+        "opener_" to Identity("Gate or garage opener", DeviceClass.Unknown),
+        "CFX3" to Identity("Portable fridge", DeviceClass.Unknown), // Dometic
+        "Schlage" to Identity("Smart lock", DeviceClass.Unknown),
+        "Square Reader" to Identity("Card reader", DeviceClass.Unknown),
+        "OBDII" to Identity("Car diagnostic adapter", DeviceClass.AudioVideo.CarAudio),
+        "OBD2" to Identity("Car diagnostic adapter", DeviceClass.AudioVideo.CarAudio),
+        "SkyQ" to Identity("TV remote", DeviceClass.Unknown),
+        "BlazePod" to Identity("Training light", DeviceClass.Unknown),
+        "DP04S" to Identity("Battery monitor", DeviceClass.Unknown),
+        "iTECH120X" to Identity("Battery monitor", DeviceClass.Unknown),
         "QLED" to Identity("TV", DeviceClass.AudioVideo.VideoDisplayAndLoudspeaker),
         "OLED" to Identity("TV", DeviceClass.AudioVideo.VideoDisplayAndLoudspeaker),
         "Beats" to AIRPODS,
@@ -162,7 +183,7 @@ object GetDeviceIdentity {
     )
 
     fun execute(raw: ByteArray?, name: String?): Identity? {
-        return raw?.let(::getByAdvertisement) ?: name?.let(::getByName) ?: raw?.let(::getByService)
+        return raw?.let { getByAdvertisement(it, name) } ?: name?.let(::getByName) ?: raw?.let(::getByService)
     }
 
     fun getCompanyIds(raw: ByteArray): List<Int> = getManufacturerFrames(raw).map { it.first }
@@ -183,7 +204,7 @@ object GetDeviceIdentity {
             .map { frame -> concatTwoBytes(frame.data[1], frame.data[0]) to frame.data.drop(2).map { it.toInt() and 0xFF } }
     }
 
-    private fun getByAdvertisement(raw: ByteArray): Identity? {
+    private fun getByAdvertisement(raw: ByteArray, name: String?): Identity? {
         val frames = getManufacturerFrames(raw)
         val txPower = GetBleRecordFramesFromRawInteractor().execute(raw)
             .firstOrNull { it.type == TYPE_TX_POWER }?.data?.firstOrNull()?.toInt()
@@ -202,6 +223,8 @@ object GetDeviceIdentity {
                 IROBOT_ID -> Identity("Robot cleaner", DeviceClass.Toy.Robot)
                 TUYA_ID -> Identity("Smart home device", DeviceClass.Unknown)
                 ECOFLOW_ID -> Identity("EcoFlow power equipment", DeviceClass.Unknown)
+                GARMIN_ID -> Identity("Garmin device", DeviceClass.Unknown).takeIf { name == null }
+                HAIER_ID -> Identity("Home appliance", DeviceClass.Unknown)
                 GOPRO_ID -> Identity("GoPro camera", DeviceClass.AudioVideo.VideoCamera)
                 SHOKZ_ID -> Identity("Headphones or earbuds", DeviceClass.AudioVideo.Headphones)
                 WELLINGTON_ID -> Identity("Commercial fridge", DeviceClass.Unknown)
@@ -220,6 +243,15 @@ object GetDeviceIdentity {
     }
 
     private fun getByService(raw: ByteArray): Identity? {
+        val frames = GetBleRecordFramesFromRawInteractor().execute(raw)
+        // Google Find Hub network uses the service of Eddystone beacons with its own frame types
+        val isFindHub = frames.any { frame ->
+            frame.type == TYPE_SERVICE_DATA_16 && frame.data.size > 3 && frame.data[0] == 0xAA.toByte() && frame.data[1] == 0xFE.toByte()
+                    && (frame.data[2] == 0x40.toByte() || frame.data[2] == 0x41.toByte())
+        }
+        if (isFindHub) return Identity("Google Find Hub tracker or accessory", DeviceClass.Beacon.Uncategorised)
+        if (frames.any { it.type == TYPE_MESH_BEACON }) return Identity("Bluetooth mesh device", DeviceClass.Unknown)
+
         val services = getServiceUuids(raw)
         return SERVICES.firstOrNull { (uuid, _) -> services.any { isSameService(it, uuid) } }?.second
     }
