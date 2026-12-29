@@ -16,7 +16,8 @@ object HardwareVendors {
 
     fun find(address: String): String? {
         val hex = address.replace(":", "").uppercase()
-        if (hex.length != 12) return null
+        // The zero prefix is registered, but in practice it means that the address was not set
+        if (hex.length != 12 || hex.startsWith("000000")) return null
         return PREFIX_LENGTHS.firstNotNullOfOrNull { findPrefix(hex.take(it)) }
     }
 

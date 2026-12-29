@@ -13,9 +13,21 @@ object GetManufacturerName {
     private const val UNASSIGNED_COMPANY_ID = 0xFFFF
     private const val MICROSOFT_ID = 0x0006
 
+    /** Services which belong to a single vendor. Its devices often have a wrong company identifier */
+    private val SERVICE_TO_VENDOR = listOf(
+        "febe" to "Bose Corporation",
+        "fe61" to "Logitech",
+        "fe07" to "Sonos Inc",
+        "425944204155544f" to "BYD Auto",
+    )
+
     fun execute(address: String, info: ManufacturerInfo?, raw: ByteArray?): String? {
-        val id = info?.id ?: raw?.let(GetDeviceIdentity::getCompanyIds)?.firstOrNull { BluetoothSIG.bluetoothSIG.containsKey(it) }
-        val declared = info?.name ?: BluetoothSIG.bluetoothSIG[id]
+        val services = raw?.let(GetDeviceIdentity::getServiceUuids).orEmpty()
+        SERVICE_TO_VENDOR.firstOrNull { (uuid, _) -> services.any { it.startsWith(uuid) } }?.let { return it.second }
+
+        val id = (info?.id ?: raw?.let(GetDeviceIdentity::getCompanyIds)?.firstOrNull { BluetoothSIG.bluetoothSIG.containsKey(it) })
+            ?.takeIf { !isPartOfAddress(it, address) }
+        val declared = id?.let { info?.name ?: BluetoothSIG.bluetoothSIG[it] }
 
         // They use random addresses, a match with the registry would be a coincidence
         if (id == ManufacturerInfo.APPLE_ID || id == MICROSOFT_ID) return declared
@@ -27,6 +39,12 @@ object GetManufacturerName {
             firstWord(declared) == firstWord(hardware) -> declared
             else -> "$declared (hardware: $hardware)"
         }
+    }
+
+    /** Some devices send their address instead of the company identifier */
+    private fun isPartOfAddress(companyId: Int, address: String): Boolean {
+        val bytes = "%02X:%02X".format(companyId and 0xFF, companyId shr 8)
+        return address.uppercase().let { it.startsWith(bytes) || it.endsWith(bytes) }
     }
 
     private fun firstWord(name: String): String = name.lowercase().split(' ', ',', '.').first()

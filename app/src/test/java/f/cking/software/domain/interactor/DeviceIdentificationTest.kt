@@ -48,12 +48,19 @@ class DeviceIdentificationTest {
     @Test
     fun `labels of real devices`() {
         checkLabel("02011a0aff4c0010052498ab696c020a00", "Apple Watch")
-        checkLabel("02011a020a0c0bff4c0010060c1dfc4eee38", "iPhone, iPad or Mac")
-        checkLabel("02011a020a080cff4c001007731f1fa95a802814ff4c000100000000000000000000000080000000", "iPhone or iPad")
+        checkLabel("02011a020a0c0bff4c0010060c1dfc4eee38", "iPad")
+        checkLabel("02011a020a080cff4c001007731f1fa95a802814ff4c000100000000000000000000000080000000", "iPhone")
         checkLabel("1aff4c0012026e000711061b1d92385b3e843d25c77290b7b5f1da", "AirPods or Beats")
         checkLabel("1eff4c0012196ab7f1250c1ee477d3859efc72a1f253280cbd90cfb99d0126", "Find My accessory")
         checkLabel("07ff4c0012020001", "Apple device")
-        checkLabel("1bff750042040180666c70cb9a133b6e70cb9a133a01000000000000", "TV")
+        checkLabel("1bff750042040180666c70cb9a133b6e70cb9a133a01000000000000", "Samsung TV")
+        checkLabel("02011a0cff4c001007261fd7d8fd2008020a0014ff4c000100000000000000000000000080000000", "iPhone")
+        checkLabel("02011a020a110bff4c001006071d65e03848", "iPad")
+        checkLabel("02011a1bff4c000c0e00d31f0dced54b3e2a5462c4e47310067e1d9c2f9e08", "iPhone, iPad or Mac") // no power
+        checkLabel("0201061aff4c00021574278bdab64445208f0c720eaf0599350000b73dc5", "Tesla car")
+        checkLabel("02010611069ecadc240ee5a9e04f545541204459420909425944", "BYD car")
+        checkLabel("0716b2fc01011402", "Tracker tag")
+        checkLabel("02011a020800030361fe10ff030001162d0000068007947a08e622", "Ultimate Ears speaker")
         checkLabel("0201060302f0ff", null)
         assertEquals("LG refrigerator", GetDeviceIdentity.execute(null, "AD_101_2REFTBDII4P_U_95c0")?.label)
         assertEquals("AirPods Pro 2", GetDeviceIdentity.execute(frame("4C 00 07 19 01 14 20" + " 00".repeat(22)), null)?.label)
@@ -67,6 +74,10 @@ class DeviceIdentificationTest {
         assertEquals("Texas Instruments", GetManufacturerName.execute("6c:79:b8:00:00:01", null, null))
         assertEquals("Espressif Inc.", GetManufacturerName.execute("30:C9:22:00:00:01", null, frame("FF FF 01")))
         assertEquals("Apple, Inc.", GetManufacturerName.execute("44:67:55:00:00:01", null, frame("4C 00 10")))
+        assertEquals("Logitech", GetManufacturerName.execute("10:94:97:00:00:01", null, hex("030361fe04ff030001")))
+        assertEquals("Bose Corporation", GetManufacturerName.execute("2C:41:A1:00:00:01", null, hex("0303befe07ff100340100130")))
+        // The company identifier is a part of the address
+        assertEquals(null, GetManufacturerName.execute("06:00:01:00:00:01", null, frame("06 00 01 09 20 02")))
         assertEquals(null, GetManufacturerName.execute("F4:2C:C1:00:00:01", null, null))
     }
 
@@ -74,7 +85,7 @@ class DeviceIdentificationTest {
     fun `every hardware vendor can be found`() {
         val lines = HardwareVendors::class.java.getResource("/oui.tsv")!!.readText().trim().lines().filter { it.indexOf('\t') == 9 || it.hashCode() % 20 == 0 }
         assertEquals(true, lines.size > 1000)
-        lines.forEach { line ->
+        lines.filter { !it.startsWith("000000") }.forEach { line ->
             val (prefix, vendor) = line.split('\t')
             // The tail is F to not get into the first sub-block of a shared prefix by accident
             if (prefix.length == 9) assertEquals(vendor, HardwareVendors.find(prefix.padEnd(12, 'F').chunked(2).joinToString(":")))

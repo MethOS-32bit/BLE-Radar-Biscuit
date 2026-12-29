@@ -9,6 +9,7 @@ import f.cking.software.domain.model.ManufacturerInfo
  * bluetooth class, which is usual for BLE.
  *
  * Apple formats are based on https://github.com/seemoo-lab/AirGuard and https://github.com/theengs/decoder
+ * The other signs were checked on real scans where the same devices were seen with their names.
  */
 object GetDeviceIdentity {
 
@@ -20,6 +21,8 @@ object GetDeviceIdentity {
 
     private const val MICROSOFT_ID = 0x0006
     private const val SAMSUNG_ID = 0x0075
+    private const val IBM_ID = 0x0003
+    private const val LOGITECH_SERVICE = "fe61"
     private const val IROBOT_ID = 0x0600
     private const val TUYA_ID = 0x07D0
     private const val META_ID = 0x058E
@@ -34,22 +37,72 @@ object GetDeviceIdentity {
     private const val APPLE_FIND_MY = 0x12
     private const val APPLE_IBEACON_LENGTH = 0x15
     private const val APPLE_NEARBY_INFO_WATCH_LENGTH = 5
+    private const val APPLE_NEARBY_INFO_IPAD_LENGTH = 6
+    private const val ORBIT_ID = 0x047F // is registered to another company, but it's what Orbit devices send
 
-    private val SAMSUNG_TV_PREFIX = listOf(0x42, 0x04, 0x01, 0x80)
+    private const val TYPE_TX_POWER = 0x0A.toByte()
+    private val TYPES_UUID_16 = setOf<Byte>(0x02, 0x03)
+    private val TYPES_UUID_128 = setOf<Byte>(0x06, 0x07)
+
     private val LG_APPLIANCE_REGEX = Regex("^AD_(\\d{3})_")
+    private val TESLA_IBEACON_UUID = hexToInts("74278bdab64445208f0c720eaf059935")
 
     private val IBEACON = Identity("iBeacon", DeviceClass.Beacon.IBeacon)
+    private val TESLA = Identity("Tesla car", DeviceClass.AudioVideo.CarAudio)
     private val AIRTAG = Identity("AirTag", DeviceClass.Beacon.AirTag)
     private val AIRPODS = Identity("AirPods or Beats", DeviceClass.AudioVideo.Headphones)
     private val APPLE_WATCH = Identity("Apple Watch", DeviceClass.Wearable.WristWatch)
     private val FIND_MY_ACCESSORY = Identity("Find My accessory", DeviceClass.Beacon.Uncategorised)
-    private val IPHONE = Identity("iPhone or iPad", DeviceClass.Phone.Smartphone)
+    private val IPHONE = Identity("iPhone", DeviceClass.Phone.Smartphone)
+    private val IPAD = Identity("iPad", DeviceClass.Phone.Smartphone)
+    private val IOS_DEVICE = Identity("iPhone or iPad", DeviceClass.Phone.Smartphone)
     private val APPLE_PERSONAL = Identity("iPhone, iPad or Mac", DeviceClass.Phone.Uncategorised)
     private val APPLE_DEVICE = Identity("Apple device", DeviceClass.Unknown)
-    private val TV = Identity("TV", DeviceClass.AudioVideo.VideoDisplayAndLoudspeaker)
 
     /** The same device sends messages of different types, the most specific one wins */
-    private val APPLE_PRIORITY = listOf(IBEACON, AIRTAG, AIRPODS, APPLE_WATCH, FIND_MY_ACCESSORY, IPHONE, APPLE_PERSONAL, APPLE_DEVICE)
+    private val APPLE_PRIORITY =
+        listOf(TESLA, IBEACON, AIRTAG, AIRPODS, APPLE_WATCH, FIND_MY_ACCESSORY, IPAD, IPHONE, IOS_DEVICE, APPLE_PERSONAL, APPLE_DEVICE)
+
+    private val SAMSUNG_TV = Identity("Samsung TV", DeviceClass.AudioVideo.VideoDisplayAndLoudspeaker)
+    private val SAMSUNG_PREFIXES = listOf(
+        hexToInts("42048340") to Identity("Samsung soundbar", DeviceClass.AudioVideo.Loudspeaker),
+        hexToInts("420401") to SAMSUNG_TV,
+        hexToInts("021844") to SAMSUNG_TV,
+        hexToInts("021861") to Identity("Samsung phone", DeviceClass.Phone.Smartphone),
+        hexToInts("0100020001") to Identity("Samsung Galaxy Watch", DeviceClass.Wearable.WristWatch),
+    )
+
+    /** Suffixes are used for 128-bit UUIDs. The order is important, general platforms go last */
+    private val SERVICES = listOf(
+        "4fafc2011fb5459e8fccc5c9c331914b" to Identity("Biscuit scanner", DeviceClass.Unknown),
+        "425944204155544f" to Identity("BYD car", DeviceClass.AudioVideo.CarAudio), // "BYD AUTO" in ASCII
+        "febe" to Identity("Bose speaker or headphones", DeviceClass.AudioVideo.Uncategorised),
+        "fe07" to Identity("Sonos speaker", DeviceClass.AudioVideo.Loudspeaker),
+        "fddf" to Identity("JBL audio device", DeviceClass.AudioVideo.Uncategorised),
+        "feed" to Identity("Tile tracker", DeviceClass.Beacon.Uncategorised),
+        "fd59" to Identity("Samsung SmartTag", DeviceClass.Beacon.SmartTag),
+        "fd5a" to Identity("Samsung SmartTag", DeviceClass.Beacon.SmartTag),
+        "fcb2" to Identity("Tracker tag", DeviceClass.Beacon.Uncategorised),
+        "fd69" to Identity("Samsung device", DeviceClass.Unknown),
+        "fe2c" to Identity("Headphones or earbuds", DeviceClass.AudioVideo.Headphones), // Google Fast Pair
+        "fcf1" to Identity("Android phone", DeviceClass.Phone.Smartphone),
+        "fef3" to Identity("Android device", DeviceClass.Phone.Uncategorised),
+    )
+
+    private val NAMES = listOf(
+        "QLED" to Identity("TV", DeviceClass.AudioVideo.VideoDisplayAndLoudspeaker),
+        "OLED" to Identity("TV", DeviceClass.AudioVideo.VideoDisplayAndLoudspeaker),
+        "Beats" to AIRPODS,
+        "WH-1000X" to Identity("Headphones or earbuds", DeviceClass.AudioVideo.Headphones),
+        "BlackVue" to Identity("Dash cam", DeviceClass.AudioVideo.VideoCamera),
+        "70mai" to Identity("Dash cam", DeviceClass.AudioVideo.VideoCamera),
+        "Tesla Keyfob" to Identity("Car key", DeviceClass.Unknown),
+        "CarKey" to Identity("Car key", DeviceClass.Unknown),
+        "TPMS" to Identity("Tyre pressure sensor", DeviceClass.AudioVideo.CarAudio),
+        "Sonicare" to Identity("Electric toothbrush", DeviceClass.Health.Uncategorised),
+    )
+
+    private val IPHONE_FLAGS = setOf(0x19, 0x1A, 0x1B, 0x1E, 0x1F)
 
     private val AIRPODS_MODELS = mapOf(
         0x0220 to "AirPods 1",
@@ -73,7 +126,7 @@ object GetDeviceIdentity {
     )
 
     fun execute(raw: ByteArray?, name: String?): Identity? {
-        return raw?.let(::getByAdvertisement) ?: name?.let(::getByName)
+        return raw?.let(::getByAdvertisement) ?: name?.let(::getByName) ?: raw?.let(::getByService)
     }
 
     fun getCompanyIds(raw: ByteArray): List<Int> = getManufacturerFrames(raw).map { it.first }
@@ -96,25 +149,53 @@ object GetDeviceIdentity {
 
     private fun getByAdvertisement(raw: ByteArray): Identity? {
         val frames = getManufacturerFrames(raw)
-        val apple = frames.filter { it.first == ManufacturerInfo.APPLE_ID }.flatMap { parseAppleMessages(it.second) }
+        val txPower = GetBleRecordFramesFromRawInteractor().execute(raw)
+            .firstOrNull { it.type == TYPE_TX_POWER }?.data?.firstOrNull()?.toInt()
+        val apple = frames.filter { it.first == ManufacturerInfo.APPLE_ID }.flatMap { parseAppleMessages(it.second, txPower) }
         if (apple.isNotEmpty()) {
-            return apple.minBy { message -> APPLE_PRIORITY.indexOfFirst { it.deviceClass == message.deviceClass } }
+            // Models of AirPods are not in the list, they are as specific as possible
+            return apple.minBy { APPLE_PRIORITY.indexOf(it) }
         }
 
         return frames.firstNotNullOfOrNull { (companyId, payload) ->
             when (companyId) {
                 MICROSOFT_ID -> parseMicrosoft(payload)
-                SAMSUNG_ID -> TV.takeIf { payload.take(SAMSUNG_TV_PREFIX.size) == SAMSUNG_TV_PREFIX }
-                IROBOT_ID -> Identity("Robot vacuum", DeviceClass.Toy.Robot)
+                SAMSUNG_ID -> SAMSUNG_PREFIXES.firstOrNull { (prefix, _) -> payload.take(prefix.size) == prefix }?.second
+                IROBOT_ID -> Identity("Robot cleaner", DeviceClass.Toy.Robot)
                 TUYA_ID -> Identity("Smart home device", DeviceClass.Unknown)
+                ORBIT_ID -> Identity("Orbit B-hyve irrigation", DeviceClass.Unknown)
                 META_ID, LUXOTTICA_ID -> Identity("Smart glasses or VR headset", DeviceClass.Wearable.Glasses)
+                // Ultimate Ears (Logitech) speakers use the identifier of IBM
+                IBM_ID -> Identity("Ultimate Ears speaker", DeviceClass.AudioVideo.Loudspeaker).takeIf { LOGITECH_SERVICE in getServiceUuids(raw) }
                 else -> null
             }
         }
     }
 
+    private fun getByService(raw: ByteArray): Identity? {
+        val services = getServiceUuids(raw)
+        return SERVICES.firstOrNull { (uuid, _) -> services.any { it.startsWith(uuid) } }?.second
+    }
+
+    /**
+     * @return 16-bit UUIDs as 4 digits and 128-bit ones as 32 digits, both declared and used in the service data.
+     */
+    fun getServiceUuids(raw: ByteArray): List<String> {
+        return getServiceDataUuids(raw) + GetBleRecordFramesFromRawInteractor().execute(raw).flatMap { frame ->
+            val size = when (frame.type) {
+                in TYPES_UUID_16 -> 2
+                in TYPES_UUID_128 -> 16
+                else -> return@flatMap emptyList()
+            }
+            frame.data.toList().chunked(size).filter { it.size == size }
+                .map { uuid -> uuid.reversed().joinToString("") { "%02x".format(it) } }
+        }
+    }
+
+    private fun hexToInts(hex: String): List<Int> = hex.chunked(2).map { it.toInt(16) }
+
     /** Apple payload is a sequence of type-length-value messages */
-    private fun parseAppleMessages(payload: List<Int>): List<Identity> {
+    private fun parseAppleMessages(payload: List<Int>, txPower: Int?): List<Identity> {
         val result = mutableListOf<Identity>()
         var position = 0
         while (position + 1 < payload.size) {
@@ -124,21 +205,38 @@ object GetDeviceIdentity {
             val value = payload.drop(position + 2).take(length)
 
             result += when (type) {
-                APPLE_OVERFLOW_AREA -> IPHONE // iOS apps advertising in background
-                APPLE_IBEACON -> if (length == APPLE_IBEACON_LENGTH) IBEACON else APPLE_DEVICE
+                APPLE_OVERFLOW_AREA -> IOS_DEVICE // iOS apps advertising in background
+                APPLE_IBEACON -> when {
+                    length != APPLE_IBEACON_LENGTH -> APPLE_DEVICE
+                    value.take(TESLA_IBEACON_UUID.size) == TESLA_IBEACON_UUID -> TESLA
+                    else -> IBEACON
+                }
                 APPLE_PROXIMITY_PAIRING -> parseAirPods(value)
                 APPLE_WATCH_CONNECTION -> APPLE_WATCH
                 APPLE_HANDOFF -> APPLE_PERSONAL
-                APPLE_NEARBY_INFO -> {
-                    val isWatch = length == APPLE_NEARBY_INFO_WATCH_LENGTH && value.getOrNull(1).let { it == 0x98 || it == 0x18 }
-                    if (isWatch) APPLE_WATCH else APPLE_PERSONAL
-                }
+                APPLE_NEARBY_INFO -> parseNearbyInfo(value, txPower)
                 APPLE_FIND_MY -> parseFindMy(value)
                 else -> APPLE_DEVICE
             }
             position += 2 + length
         }
         return result
+    }
+
+    /**
+     * The model is not declared, but iPhone, iPad and Apple Watch differ in the flags and the transmission power.
+     */
+    private fun parseNearbyInfo(value: List<Int>, txPower: Int?): Identity {
+        val flags = value.getOrNull(1)
+        return when {
+            value.size == APPLE_NEARBY_INFO_WATCH_LENGTH && (flags == 0x98 || flags == 0x18) -> APPLE_WATCH
+            txPower == null -> APPLE_PERSONAL
+            txPower == 0x11 -> IPAD
+            txPower == 0x07 || txPower == 0x08 -> IPHONE
+            value.size == APPLE_NEARBY_INFO_IPAD_LENGTH && flags == 0x1D -> IPAD
+            value.size >= APPLE_NEARBY_INFO_IPAD_LENGTH && flags in IPHONE_FLAGS -> IPHONE
+            else -> APPLE_PERSONAL
+        }
     }
 
     private fun parseAirPods(value: List<Int>): Identity {
@@ -173,8 +271,7 @@ object GetDeviceIdentity {
         val lgAppliance = LG_APPLIANCE_REGEX.find(name)?.groupValues?.get(1)
         return when {
             lgAppliance != null -> Identity("LG ${LG_APPLIANCES[lgAppliance] ?: "home appliance"}", DeviceClass.Unknown)
-            name.contains("QLED") || name.contains("OLED") -> TV
-            else -> null
+            else -> NAMES.firstOrNull { (part, _) -> name.contains(part, ignoreCase = true) }?.second
         }
     }
 }

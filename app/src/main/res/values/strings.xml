@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name" translatable="false">BLE Radar</string>
+    <string name="app_name" translatable="false">BLE Radar Biscuit</string>
 
     <!-- Common -->
     <string name="search">Search</string>
