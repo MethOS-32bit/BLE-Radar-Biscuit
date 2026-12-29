@@ -349,7 +349,9 @@ fun DeviceListItem(
                     }
                     Text(
                         modifier = Modifier.weight(1f),
-                        text = device.resolvedName ?: stringResource(R.string.not_applicable),
+                        text = device.resolvedName
+                            ?: device.identity?.let { stringResource(R.string.likely_device, it.label) }
+                            ?: stringResource(R.string.not_applicable),
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -370,9 +372,11 @@ fun DeviceListItem(
                         }
                     }
                 }
-                device.resolvedManufacturerName?.let {
+                // The guess is a title of nameless devices, so here it's only for the others
+                val guess = device.identity?.label?.takeIf { device.resolvedName != null }
+                listOfNotNull(device.resolvedManufacturerName, guess).takeIf { it.isNotEmpty() }?.let {
                     Spacer(modifier = Modifier.height(4.dp))
-                    Text(text = it)
+                    Text(text = it.joinToString(" · "))
                 }
                 device.manufacturerInfo?.airdrop?.let { airdrop ->
                     Spacer(modifier = Modifier.width(8.dp))

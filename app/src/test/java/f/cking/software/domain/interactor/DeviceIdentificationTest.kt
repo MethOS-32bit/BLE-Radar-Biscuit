@@ -1,5 +1,6 @@
 package f.cking.software.domain.interactor
 
+import f.cking.software.data.helpers.HardwareVendors
 import f.cking.software.domain.model.DeviceClass
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -25,9 +26,9 @@ class DeviceIdentificationTest {
         checkClass("4C 00 12 19 10" + " 00".repeat(24), DeviceClass.Beacon.AirTag)
         checkClass("4C 00 12 19 20" + " 00".repeat(24), DeviceClass.Beacon.Uncategorised)
         checkClass("4C 00 12 19 00" + " 00".repeat(24), DeviceClass.Unknown)
-        checkClass("4C 00 10 05 01 02 03 04 05", DeviceClass.Unknown)
+        checkClass("4C 00 10 05 01 02 03 04 05", DeviceClass.Phone.Uncategorised)
         checkClass("4C 00 10 02 01 02 0B 01 00", DeviceClass.Wearable.WristWatch) // second message
-        checkClass("4C 00 10 FF 01", DeviceClass.Unknown) // damaged length
+        checkClass("4C 00 10 FF 01", DeviceClass.Phone.Uncategorised) // damaged length
     }
 
     @Test
@@ -41,7 +42,48 @@ class DeviceIdentificationTest {
 
     @Test
     fun `service data uuids`() {
-        assertEquals(listOf("fd5a"), GetDeviceClassFromAdvertisement.getServiceDataUuids(hex("02 01 06 05 16 5A FD 01 02")))
+        assertEquals(listOf("fd5a"), GetDeviceIdentity.getServiceDataUuids(hex("02 01 06 05 16 5A FD 01 02")))
+    }
+
+    @Test
+    fun `labels of real devices`() {
+        checkLabel("02011a0aff4c0010052498ab696c020a00", "Apple Watch")
+        checkLabel("02011a020a0c0bff4c0010060c1dfc4eee38", "iPhone, iPad or Mac")
+        checkLabel("02011a020a080cff4c001007731f1fa95a802814ff4c000100000000000000000000000080000000", "iPhone or iPad")
+        checkLabel("1aff4c0012026e000711061b1d92385b3e843d25c77290b7b5f1da", "AirPods or Beats")
+        checkLabel("1eff4c0012196ab7f1250c1ee477d3859efc72a1f253280cbd90cfb99d0126", "Find My accessory")
+        checkLabel("07ff4c0012020001", "Apple device")
+        checkLabel("1bff750042040180666c70cb9a133b6e70cb9a133a01000000000000", "TV")
+        checkLabel("0201060302f0ff", null)
+        assertEquals("LG refrigerator", GetDeviceIdentity.execute(null, "AD_101_2REFTBDII4P_U_95c0")?.label)
+        assertEquals("AirPods Pro 2", GetDeviceIdentity.execute(frame("4C 00 07 19 01 14 20" + " 00".repeat(22)), null)?.label)
+    }
+
+    @Test
+    fun `manufacturer is combined with the hardware vendor`() {
+        val orbit = hex("020106 05ff7f041610")
+        assertEquals("Pro-Mark, Inc. (hardware: Orbit Irrigation)", GetManufacturerName.execute("44:67:55:00:00:01", null, orbit))
+        assertEquals("Samsung Electronics Co. Ltd.", GetManufacturerName.execute("2C:99:75:00:00:01", null, frame("75 00 42")))
+        assertEquals("Texas Instruments", GetManufacturerName.execute("6c:79:b8:00:00:01", null, null))
+        assertEquals("Espressif Inc.", GetManufacturerName.execute("30:C9:22:00:00:01", null, frame("FF FF 01")))
+        assertEquals("Apple, Inc.", GetManufacturerName.execute("44:67:55:00:00:01", null, frame("4C 00 10")))
+        assertEquals(null, GetManufacturerName.execute("F4:2C:C1:00:00:01", null, null))
+    }
+
+    @Test
+    fun `every hardware vendor can be found`() {
+        val lines = HardwareVendors::class.java.getResource("/oui.tsv")!!.readText().trim().lines().filter { it.indexOf('\t') == 9 || it.hashCode() % 20 == 0 }
+        assertEquals(true, lines.size > 1000)
+        lines.forEach { line ->
+            val (prefix, vendor) = line.split('\t')
+            // The tail is F to not get into the first sub-block of a shared prefix by accident
+            if (prefix.length == 9) assertEquals(vendor, HardwareVendors.find(prefix.padEnd(12, 'F').chunked(2).joinToString(":")))
+            else assertEquals(true, HardwareVendors.find(prefix.padEnd(12, 'F').chunked(2).joinToString(":")) != null)
+        }
+    }
+
+    private fun checkLabel(raw: String, expected: String?) {
+        assertEquals(raw, expected, GetDeviceIdentity.execute(hex(raw), null)?.label)
     }
 
     private fun checkManufacturer(data: String, id: Int, name: String) {
@@ -51,7 +93,7 @@ class DeviceIdentificationTest {
     }
 
     private fun checkClass(data: String, expected: DeviceClass) {
-        assertEquals(data, expected, GetDeviceClassFromAdvertisement.execute(frame(data)))
+        assertEquals(data, expected, GetDeviceIdentity.execute(frame(data), null)?.deviceClass ?: DeviceClass.Unknown)
     }
 
     private fun frame(data: String): ByteArray = hex(data).let { byteArrayOf((it.size + 1).toByte(), 0xFF.toByte()) + it }

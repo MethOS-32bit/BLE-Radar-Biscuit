@@ -123,6 +123,8 @@
     <string name="biscuit_status_connecting">Connecting to Biscuit…</string>
     <string name="biscuit_status_connected">Biscuit is connected</string>
     <string name="forget_biscuit">Forget this Biscuit</string>
+    <string name="likely_device">Likely %s</string>
+    <string name="device_details_identity">Identified as</string>
     <string name="biscuit_forgotten">The closest Biscuit will be used for the next scan</string>
 
     <!-- Select manufacturer -->

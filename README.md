@@ -40,3 +40,9 @@ This fork collects devices with an external [Biscuit](https://codehedge.github.i
 Name, address, signal level, manufacturer, AirDrop contacts, services and raw data come from the Biscuit when it reports them. The location still comes from the phone. Biscuit does not report the device class, pairing and connectability, and deep analysis is disabled because it uses the phone's radio.
 
 <img src='/metadata/en-US/images/phoneScreenshots/Screenshot_2.png' width='200'/> <img src='/metadata/en-US/images/phoneScreenshots/Screenshot_4.png' width='200'/> <img src='/metadata/en-US/images/phoneScreenshots/Screenshot_5.png' width='200'/> <img src='/metadata/en-US/images/phoneScreenshots/Screenshot_7.png' width='200'/>
+
+## Data sources of device identification
+
+* Company identifiers: [Nordic Semiconductor numbers database](https://github.com/NordicSemiconductor/bluetooth-numbers-database)
+* Hardware vendors: IEEE registry from [arp-scan](https://github.com/royhills/arp-scan) (GPLv3)
+* Apple formats: [AirGuard](https://github.com/seemoo-lab/AirGuard) and [Theengs Decoder](https://github.com/theengs/decoder)

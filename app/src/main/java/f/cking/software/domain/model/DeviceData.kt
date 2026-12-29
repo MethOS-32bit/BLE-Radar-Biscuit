@@ -4,6 +4,9 @@ import android.content.Context
 import f.cking.software.dateTimeStringFormatLocalized
 import f.cking.software.domain.interactor.BuildDeviceClassFromSystemInfo
 import f.cking.software.domain.interactor.BuildExtendedAddressInfoInteractor
+import f.cking.software.domain.interactor.GetDeviceIdentity
+import f.cking.software.domain.interactor.GetManufacturerName
+import f.cking.software.fromBase64
 import f.cking.software.getTimePeriodStr
 import java.time.format.FormatStyle
 
@@ -37,7 +40,13 @@ data class DeviceData(
     }
 
     val resolvedManufacturerName by lazy {
-        metadata?.manufacturerName?.takeIf { it.isNotBlank() } ?: manufacturerInfo?.name
+        metadata?.manufacturerName?.takeIf { it.isNotBlank() }
+            ?: GetManufacturerName.execute(address, manufacturerInfo, rowDataEncoded?.fromBase64())
+    }
+
+    /** A guess about the product. It should not be used as a name because it's not unique */
+    val identity: GetDeviceIdentity.Identity? by lazy {
+        GetDeviceIdentity.execute(rowDataEncoded?.fromBase64(), resolvedName)
     }
 
     fun knownLifetime(): Long {
@@ -48,6 +57,7 @@ data class DeviceData(
         return customName?.takeIf { it.isNotBlank() }
             ?: name
             ?: metadata?.buildDisplayName()?.takeIf { it.isNotBlank() }
+            ?: identity?.let { "${it.label} ($address)" }
             ?: address
     }
 

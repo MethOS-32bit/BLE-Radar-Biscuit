@@ -115,10 +115,10 @@ object BuildDeviceClassFromSystemInfo {
     private fun getCategoryByAdvertisement(deviceData: DeviceData): DeviceClass {
         val raw = deviceData.rowDataEncoded?.fromBase64()
         val services = deviceData.servicesUuids.mapNotNull { extract16BitUuid(it)?.lowercase() } +
-                raw?.let(GetDeviceClassFromAdvertisement::getServiceDataUuids).orEmpty()
+                raw?.let(GetDeviceIdentity::getServiceDataUuids).orEmpty()
 
         return services.firstNotNullOfOrNull { SERVICE_UUID_TO_TYPE[it] }
-            ?: raw?.let(GetDeviceClassFromAdvertisement::execute)?.takeIf { it !is DeviceClass.Unknown }
+            ?: deviceData.identity?.deviceClass?.takeIf { it !is DeviceClass.Unknown }
             ?: getCategoryByDeviceName(deviceData).takeIf { it !is DeviceClass.Unknown }
             ?: services.firstNotNullOfOrNull { AMBIGUOUS_SERVICE_UUID_TO_TYPE[it] }
             ?: DeviceClass.Unknown

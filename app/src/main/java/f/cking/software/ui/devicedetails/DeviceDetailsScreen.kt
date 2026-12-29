@@ -351,6 +351,12 @@ object DeviceDetailsScreen {
                     Text(text = deviceData.resolvedName ?: stringResource(R.string.not_applicable))
                     Spacer(modifier = Modifier.height(8.dp))
 
+                    deviceData.identity?.let { identity ->
+                        Text(text = stringResource(R.string.device_details_identity), fontWeight = FontWeight.Bold)
+                        Text(text = stringResource(R.string.likely_device, identity.label))
+                        Spacer(modifier = Modifier.height(8.dp))
+                    }
+
                     Text(text = stringResource(R.string.device_details_address), fontWeight = FontWeight.Bold)
                     ExtendedAddressView(deviceData.extendedAddressInfo())
                     Spacer(modifier = Modifier.height(8.dp))

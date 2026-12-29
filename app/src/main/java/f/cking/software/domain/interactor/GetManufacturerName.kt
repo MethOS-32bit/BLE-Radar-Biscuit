@@ -1,0 +1,33 @@
+package f.cking.software.domain.interactor
+
+import f.cking.software.data.helpers.BluetoothSIG
+import f.cking.software.data.helpers.HardwareVendors
+import f.cking.software.domain.model.ManufacturerInfo
+
+/**
+ * Combines the company declared in the advertisement with the vendor of the hardware address. Companies often use
+ * someone else's identifier, so when the two disagree both are shown.
+ */
+object GetManufacturerName {
+
+    private const val UNASSIGNED_COMPANY_ID = 0xFFFF
+    private const val MICROSOFT_ID = 0x0006
+
+    fun execute(address: String, info: ManufacturerInfo?, raw: ByteArray?): String? {
+        val id = info?.id ?: raw?.let(GetDeviceIdentity::getCompanyIds)?.firstOrNull { BluetoothSIG.bluetoothSIG.containsKey(it) }
+        val declared = info?.name ?: BluetoothSIG.bluetoothSIG[id]
+
+        // They use random addresses, a match with the registry would be a coincidence
+        if (id == ManufacturerInfo.APPLE_ID || id == MICROSOFT_ID) return declared
+
+        val hardware = HardwareVendors.find(address)
+        return when {
+            hardware == null -> declared
+            declared == null || id == UNASSIGNED_COMPANY_ID -> hardware
+            firstWord(declared) == firstWord(hardware) -> declared
+            else -> "$declared (hardware: $hardware)"
+        }
+    }
+
+    private fun firstWord(name: String): String = name.lowercase().split(' ', ',', '.').first()
+}
