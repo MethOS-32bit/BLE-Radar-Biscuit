@@ -43,6 +43,7 @@ class NotificationsHelper(
             is ServiceNotificationContent.TotalDevicesAround -> context.getString(R.string.total_devices_around, notificationContent.totalDeviceCount.toString())
             is ServiceNotificationContent.NoDataYet -> context.getString(R.string.ble_scanner_is_started_but_no_data)
             is ServiceNotificationContent.BluetoothIsTurnedOff -> context.getString(R.string.bluetooth_is_not_available_title)
+            is ServiceNotificationContent.BiscuitIsNotConnected -> context.getString(R.string.biscuit_is_not_connected)
             is ServiceNotificationContent.LocationIsTurnedOff -> context.getString(R.string.location_is_turned_off_title)
             is ServiceNotificationContent.BackgroundLocationIsRestricted -> context.getString(R.string.background_location_is_restricted)
         }
@@ -224,6 +225,8 @@ class NotificationsHelper(
         data class KnownDevicesAround(val knownDeviceCount: Int) : ServiceNotificationContent
 
         object BluetoothIsTurnedOff : ServiceNotificationContent
+
+        object BiscuitIsNotConnected : ServiceNotificationContent
 
         object LocationIsTurnedOff : ServiceNotificationContent
 

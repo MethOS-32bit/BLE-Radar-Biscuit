@@ -12,6 +12,7 @@ import androidx.lifecycle.viewModelScope
 import f.cking.software.BuildConfig
 import f.cking.software.R
 import f.cking.software.collectAsState
+import f.cking.software.data.biscuit.BiscuitScannerHelper
 import f.cking.software.data.helpers.IntentHelper
 import f.cking.software.data.helpers.LocationProvider
 import f.cking.software.data.helpers.PermissionHelper
@@ -46,6 +47,7 @@ class SettingsViewModel(
     private val permissionHelper: PermissionHelper,
     private val router: Router,
     private val getDatabaseInfoInteractor: GetDatabaseInfoInteractor,
+    private val biscuitScannerHelper: BiscuitScannerHelper,
 ) : ViewModel() {
 
     var garbageRemovingInProgress: Boolean by mutableStateOf(false)
@@ -57,6 +59,9 @@ class SettingsViewModel(
     var wakeUpWhileScanning: Boolean by mutableStateOf(settingsRepository.getWakeUpScreenWhileScanning())
     var silentModeEnabled: Boolean by mutableStateOf(settingsRepository.getSilentMode())
     var deepAnalysisEnabled: Boolean by mutableStateOf(settingsRepository.getEnableDeepAnalysis())
+
+    var useBiscuit: Boolean by mutableStateOf(settingsRepository.getUseBiscuit())
+    val biscuitState by biscuitScannerHelper.observeState().collectAsState(viewModelScope, biscuitScannerHelper.observeState().value)
 
     val databaseInfo by getDatabaseInfoInteractor.execute().collectAsState(viewModelScope, null)
 
@@ -107,6 +112,18 @@ class SettingsViewModel(
         val newValue = !settingsRepository.getEnableDeepAnalysis()
         settingsRepository.setEnableDeepAnalysis(newValue)
         deepAnalysisEnabled = newValue
+    }
+
+    fun onUseBiscuitClick() {
+        val newValue = !settingsRepository.getUseBiscuit()
+        settingsRepository.setUseBiscuit(newValue)
+        useBiscuit = newValue
+        if (!newValue) biscuitScannerHelper.disconnect()
+    }
+
+    fun onForgetBiscuitClick() {
+        biscuitScannerHelper.forgetBiscuit()
+        toast(context.getString(R.string.biscuit_forgotten))
     }
 
     fun onBackupDBClick() {

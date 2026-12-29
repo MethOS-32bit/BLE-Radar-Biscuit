@@ -9,16 +9,20 @@ import android.os.IBinder
 import android.os.Looper
 import android.widget.Toast
 import f.cking.software.R
+import f.cking.software.data.biscuit.BiscuitException
+import f.cking.software.data.biscuit.BiscuitScannerHelper
 import f.cking.software.data.helpers.BleScannerHelper
 import f.cking.software.data.helpers.LocationProvider
 import f.cking.software.data.helpers.NotificationsHelper
 import f.cking.software.data.helpers.PermissionHelper
 import f.cking.software.data.helpers.PowerModeHelper
+import f.cking.software.data.repo.SettingsRepository
 import f.cking.software.domain.interactor.CheckBatchForRadarMatchesInteractor
 import f.cking.software.domain.interactor.SaveOrMergeBatchInteractor
 import f.cking.software.domain.interactor.SaveReportInteractor
 import f.cking.software.domain.model.BleScanDevice
 import f.cking.software.domain.model.JournalEntry
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -39,6 +43,8 @@ class BgScanService : Service() {
 
     private val permissionHelper: PermissionHelper by inject()
     private val bleScannerHelper: BleScannerHelper by inject()
+    private val biscuitScannerHelper: BiscuitScannerHelper by inject()
+    private val settingsRepository: SettingsRepository by inject()
     private val locationProvider: LocationProvider by inject()
     private val notificationsHelper: NotificationsHelper by inject()
     private val powerModeHelper: PowerModeHelper by inject()
@@ -52,6 +58,7 @@ class BgScanService : Service() {
     private var locationDisabledWasReported: Boolean = false
     private var bluetoothDisabledWasReported: Boolean = false
     private var backgroundLocationRestrictedWasReported: Boolean = false
+    private var biscuitFailureWasReported: Boolean = false
     private var observeScreenBrightnessJob: Job? = null
     private val nextScanRunnable = Runnable {
         scan()
@@ -63,7 +70,12 @@ class BgScanService : Service() {
         }
 
         override fun onSuccess(batch: List<BleScanDevice>) {
-            handleScanResult(batch)
+            if (settingsRepository.getUseBiscuit()) {
+                // Biscuit was turned on during the scan, the phone's results are not needed anymore
+                scheduleNextScan()
+            } else {
+                handleScanResult(batch)
+            }
         }
     }
 
@@ -134,6 +146,7 @@ class BgScanService : Service() {
         observeScreenBrightnessJob?.cancel()
         updateState(ScannerState.DISABLED)
         bleScannerHelper.stopScanning()
+        biscuitScannerHelper.disconnect()
         locationProvider.stopLocationListening()
         handler.removeCallbacks(nextScanRunnable)
         notificationsHelper.cancel(NotificationsHelper.FOREGROUND_NOTIFICATION_ID)
@@ -147,7 +160,14 @@ class BgScanService : Service() {
         scope.launch {
             try {
                 updateState(ScannerState.SCANNING)
-                bleScannerHelper.scan(scanListener = bleListener)
+                if (settingsRepository.getUseBiscuit()) {
+                    scanWithBiscuit()
+                } else {
+                    biscuitScannerHelper.disconnect()
+                    bleScannerHelper.scan(scanListener = bleListener)
+                }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: BleScannerHelper.BluetoothIsNotInitialized) {
                 handleBleIsTurnedOffError()
                 notificationsHelper.updateNotification(
@@ -159,6 +179,26 @@ class BgScanService : Service() {
                 reportError(e)
                 stopSelf()
             }
+        }
+    }
+
+    private suspend fun scanWithBiscuit() {
+        try {
+            val batch = biscuitScannerHelper.collectBatch() ?: return // the previous one is still in progress
+            biscuitFailureWasReported = false
+            handleScanResult(batch)
+        } catch (e: BiscuitException) {
+            // Biscuit may be out of range or charging, so keep trying instead of stopping the service
+            Timber.w(e)
+            if (!biscuitFailureWasReported) {
+                reportError(e)
+                biscuitFailureWasReported = true
+            }
+            notificationsHelper.updateNotification(
+                NotificationsHelper.ServiceNotificationContent.BiscuitIsNotConnected,
+                createCloseServiceIntent(this)
+            )
+            scheduleNextScan()
         }
     }
 
@@ -178,6 +218,7 @@ class BgScanService : Service() {
 
     private fun handleEmptyBatch(): NotificationsHelper.ServiceNotificationContent {
         return when {
+            settingsRepository.getUseBiscuit() -> NotificationsHelper.ServiceNotificationContent.NoDataYet
             !locationProvider.isLocationAvailable() -> handleLocationDisabled()
             !bleScannerHelper.isBluetoothEnabled() -> handleBleIsTurnedOffError()
             !permissionHelper.backgroundLocationAllowed() -> handleBackgroundLocationRestricted()

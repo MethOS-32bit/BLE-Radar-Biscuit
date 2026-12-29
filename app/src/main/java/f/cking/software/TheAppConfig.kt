@@ -7,4 +7,5 @@ object TheAppConfig {
     const val MIN_FOLLOWING_INTERVAL_TIME_MS = 60L * 60L * 1000L // 1 hour
     const val DEFAULT_LOCATION_FILTER_RADIUS = 100F // 100 meters
     const val USE_GPS_LOCATION_ONLY = false
+    const val USE_BISCUIT = true // collect devices only with an external Biscuit scanner
 }

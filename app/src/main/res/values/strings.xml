@@ -114,6 +114,17 @@
     <string name="deep_analysis_decline">Cancel</string>
     <string name="deep_analysis_enable">Enable</string>
 
+    <!-- Biscuit -->
+    <string name="use_biscuit_title">Scan only with Biscuit</string>
+    <string name="use_biscuit_description">Devices are collected only by your Biscuit, the phone\'s own radio is used just to talk to it. Deep analysis and connecting to devices are not available in this mode. Close the Biscuit Manager app first.</string>
+    <string name="biscuit_is_not_connected">Biscuit is not connected. Turn it on and close Biscuit Manager</string>
+    <string name="biscuit_status_disconnected">Biscuit is not connected</string>
+    <string name="biscuit_status_searching">Searching for Biscuit…</string>
+    <string name="biscuit_status_connecting">Connecting to Biscuit…</string>
+    <string name="biscuit_status_connected">Biscuit is connected</string>
+    <string name="forget_biscuit">Forget this Biscuit</string>
+    <string name="biscuit_forgotten">The closest Biscuit will be used for the next scan</string>
+
     <!-- Select manufacturer -->
     <string name="select_manufacturer">Search manufacturer</string>
 

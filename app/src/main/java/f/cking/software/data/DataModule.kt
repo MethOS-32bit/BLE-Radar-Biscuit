@@ -2,6 +2,7 @@ package f.cking.software.data
 
 import android.content.Context
 import android.content.Context.MODE_PRIVATE
+import f.cking.software.data.biscuit.BiscuitScannerHelper
 import f.cking.software.data.database.AppDatabase
 import f.cking.software.data.helpers.ActivityProvider
 import f.cking.software.data.helpers.BleFiltersProvider
@@ -28,6 +29,7 @@ class DataModule(
     val module = module {
         single { globalScope }
         single { BleScannerHelper(get(), get(), get(), get()) }
+        single { BiscuitScannerHelper(get(), get(), get(), get()) }
         single { BleFiltersProvider(get()) }
         single { get<Context>().getSharedPreferences(sharedPreferencesName, MODE_PRIVATE) }
         single { SettingsRepository(get()) }

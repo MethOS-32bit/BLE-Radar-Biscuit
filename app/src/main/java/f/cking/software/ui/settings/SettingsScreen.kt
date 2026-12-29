@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.sp
 import com.vanpra.composematerialdialogs.rememberMaterialDialogState
 import f.cking.software.BuildConfig
 import f.cking.software.R
+import f.cking.software.data.biscuit.BiscuitScannerHelper
 import f.cking.software.dateTimeStringFormat
 import f.cking.software.utils.graphic.BottomNavigationSpacer
 import f.cking.software.utils.graphic.FABSpacer
@@ -54,6 +55,8 @@ object SettingsScreen {
         ) {
             Spacer(modifier = Modifier.height(16.dp))
             ProjectInformationBlock(viewModel = viewModel)
+            Spacer(modifier = Modifier.height(8.dp))
+            BiscuitBlock(viewModel = viewModel)
             Spacer(modifier = Modifier.height(8.dp))
             AppSettings(viewModel = viewModel)
             Spacer(modifier = Modifier.height(8.dp))
@@ -270,6 +273,33 @@ object SettingsScreen {
             subtitle = stringResource(R.string.settings_use_gps_subtitle),
             onClick = { viewModel.onUseGpsLocationOnlyClick() }
         )
+    }
+
+    @Composable
+    private fun BiscuitBlock(viewModel: SettingsViewModel) {
+        RoundedBox(internalPaddings = 0.dp) {
+            Switcher(
+                value = viewModel.useBiscuit,
+                title = stringResource(R.string.use_biscuit_title),
+                subtitle = stringResource(R.string.use_biscuit_description),
+                onClick = { viewModel.onUseBiscuitClick() }
+            )
+            if (viewModel.useBiscuit) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    val status = when (viewModel.biscuitState) {
+                        BiscuitScannerHelper.State.DISCONNECTED -> R.string.biscuit_status_disconnected
+                        BiscuitScannerHelper.State.SEARCHING -> R.string.biscuit_status_searching
+                        BiscuitScannerHelper.State.CONNECTING -> R.string.biscuit_status_connecting
+                        BiscuitScannerHelper.State.CONNECTED -> R.string.biscuit_status_connected
+                    }
+                    Text(text = stringResource(status), fontWeight = FontWeight.SemiBold)
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Button(modifier = Modifier.fillMaxWidth(), onClick = { viewModel.onForgetBiscuitClick() }) {
+                        Text(text = stringResource(R.string.forget_biscuit), color = MaterialTheme.colorScheme.onPrimary)
+                    }
+                }
+            }
+        }
     }
 
     @Composable

@@ -105,4 +105,20 @@ data class DeviceData(
             isConnectable = new.isConnectable,
         )
     }
+
+    /**
+     * Unlike the phone, Biscuit does not always report a name and a payload, and it knows nothing about the pairing and
+     * the device class. A missing value means "not reported", so it should not erase what is already known.
+     */
+    fun mergeWithNewDetectedByBiscuit(new: DeviceData): DeviceData {
+        return mergeWithNewDetected(new).copy(
+            name = new.name ?: name,
+            manufacturerInfo = new.manufacturerInfo ?: manufacturerInfo,
+            systemAddressType = new.systemAddressType ?: systemAddressType,
+            isPaired = isPaired,
+            deviceClass = new.deviceClass ?: deviceClass,
+            servicesUuids = new.servicesUuids.ifEmpty { servicesUuids },
+            rowDataEncoded = new.rowDataEncoded ?: rowDataEncoded,
+        )
+    }
 }

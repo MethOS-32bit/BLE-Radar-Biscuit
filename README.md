@@ -30,4 +30,13 @@ In general, the app is capable:
 
 This application does not share your personal data or geolocation, all work is offline.
 
+## Scanning with a Biscuit
+
+This fork collects devices with an external [Biscuit](https://codehedge.github.io/Biscuit-Wiki/) scanner instead of the phone's own radio. It is on by default and can be changed in *Settings → Scan only with Biscuit*.
+
+1. Turn on the Biscuit and close the Biscuit Manager app, otherwise the Biscuit may be busy.
+2. Start scanning. The app connects to the closest Biscuit and remembers it. Use *Forget this Biscuit* to switch to another one.
+
+Name, address, signal level, manufacturer, AirDrop contacts, services and raw data come from the Biscuit when it reports them. The location still comes from the phone. Biscuit does not report the device class, pairing and connectability, and deep analysis is disabled because it uses the phone's radio.
+
 <img src='/metadata/en-US/images/phoneScreenshots/Screenshot_2.png' width='200'/> <img src='/metadata/en-US/images/phoneScreenshots/Screenshot_4.png' width='200'/> <img src='/metadata/en-US/images/phoneScreenshots/Screenshot_5.png' width='200'/> <img src='/metadata/en-US/images/phoneScreenshots/Screenshot_7.png' width='200'/>

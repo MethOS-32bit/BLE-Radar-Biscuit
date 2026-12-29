@@ -24,13 +24,18 @@ class SaveOrMergeBatchInteractor(
 
     suspend fun execute(batch: List<BleScanDevice>): Result {
         return withContext(Dispatchers.Default) {
+            val isFromBiscuit = batch.any { it.isFromBiscuit }
             val discoveredDevices = batch.map { buildDeviceFromScanDataInteractor.execute(it) }
             val existingDevices = devicesRepository.getAllByAddresses(discoveredDevices.map { it.address }).associateBy { it.address }
             val airdropContactToPreviouslySeenAtTime = mutableMapOf<Int, Long>()
 
             val mergedDevices = discoveredDevices.map { newDiscovered ->
                 val existing = existingDevices[newDiscovered.address]
-                val mergedDeviceData = existing?.mergeWithNewDetected(newDiscovered) ?: newDiscovered
+                val mergedDeviceData = when {
+                    existing == null -> newDiscovered
+                    isFromBiscuit -> existing.mergeWithNewDetectedByBiscuit(newDiscovered)
+                    else -> existing.mergeWithNewDetected(newDiscovered)
+                }
                 val airdropMergeResult = mergeAirdropContactsWithExisting(mergedDeviceData.manufacturerInfo)
                 airdropContactToPreviouslySeenAtTime.putAll(airdropMergeResult.airdropContactToPreviouslySeenAtTime)
 
@@ -49,7 +54,8 @@ class SaveOrMergeBatchInteractor(
                 )
             }
 
-            if (settingsRepository.getEnableDeepAnalysis()) {
+            // Deep analysis connects to devices with the phone's own radio
+            if (settingsRepository.getEnableDeepAnalysis() && !isFromBiscuit) {
                 savedBatch = deviceServicesFetchingPlanner.scheduleFetchServiceInfo(savedBatch)
             }
 

@@ -100,6 +100,8 @@ class BleScannerHelper(
     @SuppressLint("MissingPermission")
     fun connectToDevice(address: String): Flow<DeviceConnectResult> {
         return callbackFlow {
+            check(!settingsRepository.getUseBiscuit()) { "Can't connect to $address, the phone's radio is not used in the Biscuit mode" }
+
             val services = mutableSetOf<BluetoothGattService>()
             val device = requireAdapter().getRemoteDevice(address)
             var gatt: BluetoothGatt? = null
