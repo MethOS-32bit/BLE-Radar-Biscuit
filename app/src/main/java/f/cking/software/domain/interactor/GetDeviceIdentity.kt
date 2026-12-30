@@ -56,11 +56,13 @@ object GetDeviceIdentity {
     private const val APPLE_IBEACON_LENGTH = 0x15
     const val ORBIT_ID = 0x047F // is registered to another company, but it's what Orbit devices send
 
+    private val QUICK_SHARE_PREFIX = listOf(0x2C, 0xFE, 0xFC, 0x12, 0x8E).map { it.toByte() }
     private const val TYPE_TX_POWER = 0x0A.toByte()
     private val TYPES_UUID_16 = setOf<Byte>(0x02, 0x03)
     private val TYPES_UUID_128 = setOf<Byte>(0x06, 0x07)
 
     private val BATTERY_CAPACITY_REGEX = Regex("\\d\\s?Ah\\b", RegexOption.IGNORE_CASE) // "Ranger 125Ah"
+    private val BATTERY_MONITOR_REGEX = Regex("^(iTECH|[DS]P04S)\\d", RegexOption.IGNORE_CASE)
     private val LG_APPLIANCE_REGEX = Regex("^AD_(\\d{3})_")
     private val TESLA_IBEACON_UUID = hexToInts("74278bdab64445208f0c720eaf059935")
 
@@ -80,6 +82,14 @@ object GetDeviceIdentity {
     /** The same device sends messages of different types, the most specific one wins */
     private val APPLE_PRIORITY =
         listOf(TESLA, IBEACON, AIRTAG, AIRPODS, APPLE_WATCH, FIND_MY_ACCESSORY, IPAD, IPHONE, IPAD_OR_MAC, IOS_DEVICE, APPLE_PERSONAL, APPLE_DEVICE)
+
+    private val GARMIN = Identity("Garmin device", DeviceClass.Unknown)
+    private val DJI = Identity("DJI device", DeviceClass.Unknown)
+
+    /** They don't tell much about the product, so a known name is better. iBeacon is only a format used by many products */
+    private val GENERAL_IDENTITIES = setOf(IBEACON, GARMIN, DJI)
+
+    private val ANDROID_PHONE = Identity("Android phone or tablet", DeviceClass.Phone.Smartphone)
 
     private val SAMSUNG_TV = Identity("Samsung TV", DeviceClass.AudioVideo.VideoDisplayAndLoudspeaker)
     private val SAMSUNG_PREFIXES = listOf(
@@ -106,7 +116,7 @@ object GetDeviceIdentity {
         "fe0f" to Identity("Philips Hue light", DeviceClass.Unknown),
         "fd5f" to Identity("Smart glasses or VR headset", DeviceClass.Wearable.Glasses), // Meta
         "fdf7" to Identity("HP printer", DeviceClass.Unknown),
-        "fe1f" to Identity("Garmin device", DeviceClass.Unknown),
+        "fe1f" to GARMIN,
         "fd63" to Identity("Fitbit", DeviceClass.Wearable.WristWatch),
         "fd62" to Identity("Fitbit", DeviceClass.Wearable.WristWatch),
         "fea0" to Identity("Google Home or Chromecast", DeviceClass.Unknown),
@@ -121,7 +131,7 @@ object GetDeviceIdentity {
         "fcb2" to Identity("Tracker tag", DeviceClass.Beacon.Uncategorised),
         "fd69" to Identity("Samsung device", DeviceClass.Unknown),
         "fe2c" to Identity("Headphones or earbuds", DeviceClass.AudioVideo.Headphones), // Google Fast Pair
-        "fcf1" to Identity("Android phone", DeviceClass.Phone.Smartphone),
+        "fcf1" to ANDROID_PHONE,
         "fe9f" to Identity("Google device", DeviceClass.Unknown),
         "fef3" to Identity("Android device", DeviceClass.Phone.Uncategorised),
     )
@@ -151,10 +161,8 @@ object GetDeviceIdentity {
         "Shokz" to Identity("Headphones or earbuds", DeviceClass.AudioVideo.Headphones),
         "HUAWEI WATCH" to Identity("Huawei watch", DeviceClass.Wearable.WristWatch),
         "OM8-" to Identity("DJI Osmo Mobile 8 gimbal", DeviceClass.Unknown),
+        "Galaxy Watch" to Identity("Samsung Galaxy Watch", DeviceClass.Wearable.WristWatch),
         "BlazePod" to Identity("Training light", DeviceClass.Unknown),
-        "DP04S" to Identity("Battery monitor", DeviceClass.Unknown),
-        "SP04S" to Identity("Battery monitor", DeviceClass.Unknown),
-        "iTECH" to Identity("Battery monitor", DeviceClass.Unknown),
         "QLED" to Identity("TV", DeviceClass.AudioVideo.VideoDisplayAndLoudspeaker),
         "OLED" to Identity("TV", DeviceClass.AudioVideo.VideoDisplayAndLoudspeaker),
         "Beats" to AIRPODS,
@@ -184,6 +192,14 @@ object GetDeviceIdentity {
         "Sonicare" to Identity("Electric toothbrush", DeviceClass.Health.Uncategorised),
     )
 
+    /** They are parts of ordinary words, for example "Spencer", "Liverpool" and "cooled" */
+    private val WHOLE_WORDS = setOf("SPEN", "POOL", "BYD", "JBL", "PWS", "Beats", "Bose", "OLED", "QLED")
+
+    private val NAME_RULES = NAMES.map { (part, identity) ->
+        val pattern = Regex.escape(part)
+        Regex(if (part in WHOLE_WORDS) "(?<![A-Za-z0-9])$pattern(?![A-Za-z])" else pattern, RegexOption.IGNORE_CASE) to identity
+    }
+
     private val IPHONE_FLAGS = setOf(0x19, 0x1A, 0x1B, 0x1E, 0x1F)
 
     private val AIRPODS_MODELS = mapOf(
@@ -208,9 +224,8 @@ object GetDeviceIdentity {
     )
 
     fun execute(raw: ByteArray?, name: String?): Identity? {
-        val byAdvertisement = raw?.let { getByAdvertisement(it, name) }
-        // iBeacon is only a format, many products send it, so the name tells more
-        if (byAdvertisement == IBEACON) return name?.let(::getByName) ?: IBEACON
+        val byAdvertisement = raw?.let(::getByAdvertisement)
+        if (byAdvertisement in GENERAL_IDENTITIES) return name?.let(::getByName) ?: byAdvertisement
 
         return byAdvertisement ?: name?.let(::getByName) ?: raw?.let(::getByService)
     }
@@ -233,7 +248,7 @@ object GetDeviceIdentity {
             .map { frame -> concatTwoBytes(frame.data[1], frame.data[0]) to frame.data.drop(2).map { it.toInt() and 0xFF } }
     }
 
-    private fun getByAdvertisement(raw: ByteArray, name: String?): Identity? {
+    private fun getByAdvertisement(raw: ByteArray): Identity? {
         val frames = getManufacturerFrames(raw)
         val txPower = GetBleRecordFramesFromRawInteractor().execute(raw)
             .firstOrNull { it.type == TYPE_TX_POWER }?.data?.firstOrNull()?.toInt()
@@ -252,7 +267,7 @@ object GetDeviceIdentity {
                 IROBOT_ID -> Identity("Robot cleaner", DeviceClass.Toy.Robot)
                 TUYA_ID -> Identity("Smart home device", DeviceClass.Unknown)
                 ECOFLOW_ID -> Identity("EcoFlow power equipment", DeviceClass.Unknown)
-                GARMIN_ID -> Identity("Garmin device", DeviceClass.Unknown).takeIf { name == null }
+                GARMIN_ID -> GARMIN
                 HAIER_ID -> Identity("Home appliance", DeviceClass.Unknown)
                 GOPRO_ID -> Identity("GoPro camera", DeviceClass.AudioVideo.VideoCamera)
                 SHOKZ_ID -> Identity("Headphones or earbuds", DeviceClass.AudioVideo.Headphones)
@@ -263,7 +278,7 @@ object GetDeviceIdentity {
                 NINTENDO_ID -> Identity("Nintendo console or controller", DeviceClass.AudioVideo.VideoGamingToy)
                 MIDEA_ID -> Identity("Home appliance", DeviceClass.Unknown)
                 DOMETIC_ID -> Identity("Portable fridge", DeviceClass.Unknown)
-                DJI_ID -> Identity("DJI device", DeviceClass.Unknown)
+                DJI_ID -> DJI
                 TBS_ID, VICTRON_ID -> Identity("Solar or battery equipment", DeviceClass.Unknown)
                 FABTRONICS_ID -> Identity("Pool equipment", DeviceClass.Unknown)
                 GOODWE_ID -> Identity("Solar inverter", DeviceClass.Unknown)
@@ -284,6 +299,8 @@ object GetDeviceIdentity {
                     && (frame.data[2] == 0x40.toByte() || frame.data[2] == 0x41.toByte())
         }
         if (isFindHub) return Identity("Google Find Hub tracker or accessory", DeviceClass.Beacon.Uncategorised)
+        // Quick Share uses the same service as Fast Pair headphones
+        if (frames.any { it.type == TYPE_SERVICE_DATA_16 && it.data.toList().take(QUICK_SHARE_PREFIX.size) == QUICK_SHARE_PREFIX }) return ANDROID_PHONE
         if (frames.any { it.type == TYPE_MESH_BEACON }) return Identity("Bluetooth mesh device", DeviceClass.Unknown)
 
         val services = getServiceUuids(raw)
@@ -389,8 +406,9 @@ object GetDeviceIdentity {
         val lgAppliance = LG_APPLIANCE_REGEX.find(name)?.groupValues?.get(1)
         return when {
             lgAppliance != null -> Identity("LG ${LG_APPLIANCES[lgAppliance] ?: "home appliance"}", DeviceClass.Unknown)
+            BATTERY_MONITOR_REGEX.containsMatchIn(name) -> Identity("Battery monitor", DeviceClass.Unknown)
             BATTERY_CAPACITY_REGEX.containsMatchIn(name) -> Identity("Battery", DeviceClass.Unknown)
-            else -> NAMES.firstOrNull { (part, _) -> name.contains(part, ignoreCase = true) }?.second
+            else -> NAME_RULES.firstOrNull { (regex, _) -> regex.containsMatchIn(name) }?.second
         }
     }
 }

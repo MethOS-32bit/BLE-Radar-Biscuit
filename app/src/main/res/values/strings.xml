@@ -120,6 +120,7 @@
     <string name="notification_title_waiting_for_biscuit">Waiting for Biscuit</string>
     <string name="notification_devices">Nearby: %1$d · Found: %2$d</string>
     <string name="notification_devices_with_known">Nearby: %1$d (known: %2$d) · Found: %3$d</string>
+    <string name="notification_location_is_not_saved">Positions aren\'t saved: location is off or Battery Saver is on</string>
     <string name="scanning_is_stopped_title">Scanning has stopped</string>
     <string name="scanning_is_stopped_content">Open the app to start it again. The reason is in the Journal</string>
     <string name="background_allowed_title">Background scanning is allowed</string>

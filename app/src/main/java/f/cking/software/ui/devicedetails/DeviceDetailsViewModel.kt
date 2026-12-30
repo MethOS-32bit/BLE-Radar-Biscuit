@@ -99,6 +99,8 @@ class DeviceDetailsViewModel(
         val gatt: BluetoothGattCharacteristic,
     )
 
+    val canConnectToDevices: Boolean get() = bleScannerHelper.canConnectToDevices()
+
     private var currentLocation: LocationModel? = null
 
     init {

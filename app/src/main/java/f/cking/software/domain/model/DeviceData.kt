@@ -46,7 +46,7 @@ data class DeviceData(
 
     val resolvedManufacturerName by lazy {
         metadata?.manufacturerName?.takeIf { it.isNotBlank() }
-            ?: GetManufacturerName.execute(address, manufacturerInfo, rowDataEncoded?.fromBase64())
+            ?: GetManufacturerName.execute(address, manufacturerInfo, rowDataEncoded?.fromBase64(), systemAddressType)
     }
 
     /** A guess about the product. It should not be used as a name because it's not unique */

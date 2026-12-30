@@ -18,6 +18,7 @@ class BiscuitProtocolTest {
         checkDetection("DATA:BT:Car, Audio,AA:BB:CC:DD:EE:FF,-80,Classic", "Car, Audio", "AA:BB:CC:DD:EE:FF", -80, isClassic = true)
         checkDetection("DATA:BT:Unknown,AA:BB:CC:DD:EE:FF,-80,Unknown", null, "AA:BB:CC:DD:EE:FF", -80)
         checkDetection("DATA:BT:,AA:BB:CC:DD:EE:FF,-80,BLE", null, "AA:BB:CC:DD:EE:FF", -80)
+        checkDetection("DATA:BT:New,AA:BB:CC:DD:EE:FF,-80,BLE,4C00,SF=01,X=2", "New", "AA:BB:CC:DD:EE:FF", -80, payload = "4c00") // future fields
         checkDetection("DATA:BT:Odd,AA:BB:CC:DD:EE:FF,-80,BLE,4C0", "Odd", "AA:BB:CC:DD:EE:FF", -80)
     }
 

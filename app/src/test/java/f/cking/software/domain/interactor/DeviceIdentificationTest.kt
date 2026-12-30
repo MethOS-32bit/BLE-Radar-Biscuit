@@ -41,6 +41,25 @@ class DeviceIdentificationTest {
     }
 
     @Test
+    fun `words that look like product names are not matched`() {
+        listOf("Logitech MX Keys", "Spencer's Flip 7", "Liverpool FC", "Cooled seat", "iTech Fusion").forEach {
+            assertEquals(it, null, GetDeviceIdentity.execute(null, it)?.label)
+        }
+        assertEquals("Samsung S Pen", GetDeviceIdentity.execute(null, "SPEN NA")?.label)
+        assertEquals("Battery monitor", GetDeviceIdentity.execute(null, "iTECH120X-04517")?.label)
+        assertEquals("Pool equipment", GetDeviceIdentity.execute(null, "POOL01")?.label)
+        assertEquals("BYD car", GetDeviceIdentity.execute(null, "BYD-01B6ECE18576")?.label)
+    }
+
+    @Test
+    fun `name is preferred to a general brand label`() {
+        assertEquals("DJI Osmo Mobile 8 gimbal", GetDeviceIdentity.execute(frame("AA 08 01"), "OM8-103G2M")?.label)
+        assertEquals("DJI device", GetDeviceIdentity.execute(frame("AA 08 01"), "Power1000Mini-1102T4")?.label)
+        assertEquals("Garmin device", GetDeviceIdentity.execute(frame("87 00 01"), "PowerSwitch-D78F")?.label)
+        assertEquals("Samsung Galaxy Watch", GetDeviceIdentity.execute(hex("030369FD"), "Galaxy Watch Ultra (FXMZ)")?.label)
+    }
+
+    @Test
     fun `service data uuids`() {
         assertEquals(listOf("fd5a"), GetDeviceIdentity.getServiceDataUuids(hex("02 01 06 05 16 5A FD 01 02")))
     }
@@ -84,6 +103,8 @@ class DeviceIdentificationTest {
         assertEquals("iBeacon", GetDeviceIdentity.execute(iBeacon, "Something")?.label)
         assertEquals("Battery", GetDeviceIdentity.execute(null, "Ranger125ah")?.label)
         assertEquals("UHF CB radio", GetDeviceIdentity.execute(null, "XRS-375C_1")?.label)
+        checkLabel("0A162CFEFC128E0142000000".take(22), "Android phone or tablet")
+        checkLabel("06162CFE00F1F2", "Headphones or earbuds")
         checkLabel("07ff474f4f445745", "Solar inverter")
         checkLabel("07ffe1021000f0a3", "Solar or battery equipment")
         checkLabel("02011819ff7500021834a113abdb7bc5a1031cfc7e9f52f813fcbd6a67", "Samsung TV")
@@ -110,6 +131,10 @@ class DeviceIdentificationTest {
         assertEquals("Bose Corporation", GetManufacturerName.execute("2C:41:A1:00:00:01", null, hex("0303befe07ff100340100130")))
         // The company identifier is a part of the address
         assertEquals(null, GetManufacturerName.execute("06:00:01:00:00:01", null, frame("06 00 01 09 20 02")))
+        // Random addresses may match the registry by accident
+        assertEquals("Texas Instruments", GetManufacturerName.execute("6C:79:B8:00:00:01", null, null, addressType = 0))
+        assertEquals(null, GetManufacturerName.execute("6C:79:B8:00:00:01", null, null, addressType = 1))
+        assertEquals(null, GetManufacturerName.execute("6C:79:B8:00:00:01", null, hex("0416F1FC04")))
         assertEquals(null, GetManufacturerName.execute("F4:2C:C1:00:00:01", null, null))
     }
 

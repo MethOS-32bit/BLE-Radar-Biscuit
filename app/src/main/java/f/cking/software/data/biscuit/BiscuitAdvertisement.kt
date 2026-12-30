@@ -34,6 +34,7 @@ class BiscuitAdvertisement private constructor(
         private const val AIRTAG_KEY_LENGTH = 22
         private val APPLE_COMPANY_ID = byteArrayOf(0x4C, 0x00)
         private const val APPLE_TYPE_FIND_MY: Byte = 0x12
+        private const val FIND_MY_STATUS_AIRTAG: Byte = 0x10
 
         fun fromPayload(payload: ByteArray, deviceName: String?): BiscuitAdvertisement? {
             val structures = parseStructures(payload)
@@ -42,7 +43,7 @@ class BiscuitAdvertisement private constructor(
 
                 // A bare Find My key has no company id. Without it the key would be decoded as a random manufacturer
                 deviceName == AIRTAG_NAME && payload.size == AIRTAG_KEY_LENGTH -> {
-                    val data = APPLE_COMPANY_ID + byteArrayOf(APPLE_TYPE_FIND_MY, payload.size.toByte()) + payload
+                    val data = APPLE_COMPANY_ID + byteArrayOf(APPLE_TYPE_FIND_MY, (payload.size + 1).toByte(), FIND_MY_STATUS_AIRTAG) + payload
                     build(listOf(Structure(TYPE_MANUFACTURER, data)))
                 }
 

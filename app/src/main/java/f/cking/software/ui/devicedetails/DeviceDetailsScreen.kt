@@ -260,7 +260,7 @@ object DeviceDetailsScreen {
                 viewModel = viewModel,
                 isMoving = isMoving,
             )
-            OnlineStatus(viewModel = viewModel, deviceData.isConnectable)
+            OnlineStatus(viewModel = viewModel, isConnectable = deviceData.isConnectable && viewModel.canConnectToDevices)
             Spacer(modifier = Modifier.height(16.dp))
             Tags(deviceData = deviceData, viewModel = viewModel)
             Spacer(modifier = Modifier.height(16.dp))
@@ -409,7 +409,7 @@ object DeviceDetailsScreen {
                     Spacer(Modifier.width(8.dp))
                     if (viewModel.matadataIsFetching) {
                         CircularProgressIndicator()
-                    } else if (device.isConnectable) {
+                    } else if (device.isConnectable && viewModel.canConnectToDevices) {
                         TagChip(stringResource(R.string.analyse)) { viewModel.fetchDeviceServiceInfo(device) }
                     }
                 }

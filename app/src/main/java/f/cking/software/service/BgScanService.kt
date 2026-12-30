@@ -30,6 +30,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -52,6 +54,7 @@ class BgScanService : Service() {
     private val notificationsHelper: NotificationsHelper by inject()
     private val powerModeHelper: PowerModeHelper by inject()
     private val scanWatchdog: ScanWatchdog by inject()
+    private val applicationScope: CoroutineScope by inject()
 
     private val saveOrMergeBatchInteractor: SaveOrMergeBatchInteractor by inject()
     private val checkBatchForRadarMatchesInteractor: CheckBatchForRadarMatchesInteractor by inject()
@@ -62,7 +65,8 @@ class BgScanService : Service() {
     private var locationDisabledWasReported: Boolean = false
     private var bluetoothDisabledWasReported: Boolean = false
     private var backgroundLocationRestrictedWasReported: Boolean = false
-    private var reportedBiscuitFailure: String? = null
+    private val reportedBiscuitFailures = mutableSetOf<String?>()
+    private var biscuitFailuresInRow = 0
     private var observeScreenBrightnessJob: Job? = null
     private val startTimeMs = System.currentTimeMillis()
     private val foundDevices: MutableSet<String> = ConcurrentHashMap.newKeySet()
@@ -197,6 +201,7 @@ class BgScanService : Service() {
         startTimeMs = startTimeMs,
         foundDevicesCount = foundDevices.size,
         isBiscuit = settingsRepository.getUseBiscuit(),
+        isLocationSaved = powerModeHelper.powerMode().useLocation && locationProvider.isLocationAvailable(),
     )
 
     private fun updateNotification(content: NotificationsHelper.ServiceNotificationContent) {
@@ -223,7 +228,9 @@ class BgScanService : Service() {
                     bleScannerHelper.scan(scanListener = bleListener)
                 }
             } catch (e: CancellationException) {
-                throw e
+                if (isDestroyed) throw e // the service is stopped
+                // Only an inner operation was cancelled, scanning has to go on
+                handleError(e)
             } catch (e: BleScannerHelper.BluetoothIsNotInitialized) {
                 handleBleIsTurnedOffError()
                 updateNotification(NotificationsHelper.ServiceNotificationContent.BluetoothIsTurnedOff)
@@ -237,17 +244,22 @@ class BgScanService : Service() {
 
     private suspend fun scanWithBiscuit() {
         try {
-            val batch = biscuitScannerHelper.collectBatch() ?: return // the previous one is still in progress
-            reportedBiscuitFailure = null
+            val batch = biscuitScannerHelper.collectBatch()
+            if (batch == null) {
+                // The previous one is still in progress and will schedule the next scan. It's scheduled here as well,
+                // because the previous one may belong to a service which is already destroyed
+                postNextScan(powerModeHelper.powerMode().scanInterval)
+                return
+            }
+            reportedBiscuitFailures.clear()
+            biscuitFailuresInRow = 0
             handleScanResult(batch)
         } catch (e: BiscuitException) {
             // Biscuit may be out of range or charging, so keep trying instead of stopping the service
             Timber.w(e)
             // Each kind of failure is reported once until the Biscuit works again
-            if (reportedBiscuitFailure != e.message) {
-                reportError(e)
-                reportedBiscuitFailure = e.message
-            }
+            if (reportedBiscuitFailures.add(e.message)) reportError(e)
+            biscuitFailuresInRow++
             updateNotification(
                 if (e is BiscuitScanRejectedException) {
                     NotificationsHelper.ServiceNotificationContent.BiscuitCannotScan
@@ -255,7 +267,9 @@ class BgScanService : Service() {
                     NotificationsHelper.ServiceNotificationContent.BiscuitIsNotConnected
                 }
             )
-            scheduleNextScan()
+            // Biscuit may be turned off for the whole night, don't waste the battery on searching for it
+            val isIdle = biscuitFailuresInRow > BISCUIT_FAILURES_TO_SLOW_DOWN && powerModeHelper.powerMode() != PowerModeHelper.PowerMode.DEFAULT
+            scheduleNextScan(minInterval = if (isIdle) BISCUIT_SLOW_SEARCH_INTERVAL_MS else 0L)
         }
     }
 
@@ -337,6 +351,7 @@ class BgScanService : Service() {
                 NotificationsHelper.ServiceNotificationContent.TotalDevicesAround(batch.size)
             }
         } catch (exception: Throwable) {
+            currentCoroutineContext().ensureActive() // if the service is stopped, it's not an error
             handleError(exception)
             NotificationsHelper.ServiceNotificationContent.NoDataYet
         }
@@ -348,18 +363,23 @@ class BgScanService : Service() {
         }
     }
 
-    private fun scheduleNextScan() {
+    private fun scheduleNextScan(minInterval: Long = 0L) {
         if (isDestroyed) return
         updateState(ScannerState.IDLING)
         scanWatchdog.onScannerAlive()
-        val interval = powerModeHelper.powerMode().scanInterval
+        postNextScan(maxOf(powerModeHelper.powerMode().scanInterval, minInterval))
+    }
+
+    private fun postNextScan(interval: Long) {
+        if (isDestroyed) return
         handler.removeCallbacks(nextScanRunnable)
         handler.postDelayed(nextScanRunnable, interval)
     }
 
     private fun reportError(error: Throwable) {
         Timber.e(error)
-        scope.launch {
+        // The service may be stopped right after that, but the report has to be saved
+        applicationScope.launch {
             val report = JournalEntry.Report.Error(
                 title = "[BLE Service Error]: ${error.message ?: error::class.java}",
                 stackTrace = error.stackTraceToString(),
@@ -382,6 +402,8 @@ class BgScanService : Service() {
 
     companion object {
         private const val MAX_FAILURE_SCANS_TO_CLOSE = 10
+        private const val BISCUIT_FAILURES_TO_SLOW_DOWN = 10
+        private const val BISCUIT_SLOW_SEARCH_INTERVAL_MS = 60 * 1000L
         private const val WAKE_LOCK_TIMEOUT_MS = 5 * 60 * 1000L
 
         private const val ACTION_STOP_SERVICE = "stop_ble_scan_service"

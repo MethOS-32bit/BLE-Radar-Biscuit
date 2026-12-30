@@ -12,6 +12,10 @@ object GetManufacturerName {
 
     private const val UNASSIGNED_COMPANY_ID = 0xFFFF
     private const val MICROSOFT_ID = 0x0006
+    private const val ADDRESS_TYPE_RANDOM = 1 // BluetoothDevice.ADDRESS_TYPE_RANDOM
+
+    /** Phones with these services change their address regularly */
+    private val ANDROID_SERVICES = setOf("fcf1", "fef3")
 
     /** Services which belong to a single vendor. Its devices often have a wrong company identifier */
     private val SERVICE_TO_VENDOR = listOf(
@@ -32,7 +36,10 @@ object GetManufacturerName {
         GetDeviceIdentity.GOODWE_ID to "GoodWe",
     )
 
-    fun execute(address: String, info: ManufacturerInfo?, raw: ByteArray?): String? {
+    /**
+     * @param addressType type reported by Android, null if it is unknown.
+     */
+    fun execute(address: String, info: ManufacturerInfo?, raw: ByteArray?, addressType: Int? = null): String? {
         val services = raw?.let(GetDeviceIdentity::getServiceUuids).orEmpty()
         SERVICE_TO_VENDOR.firstOrNull { (uuid, _) -> services.any { GetDeviceIdentity.isSameService(it, uuid) } }?.let { return it.second }
 
@@ -42,8 +49,11 @@ object GetManufacturerName {
             ?.takeIf { !isPartOfAddress(it, address) }
         val declared = id?.let { info?.name ?: BluetoothSIG.bluetoothSIG[it] }
 
-        // They use random addresses, a match with the registry would be a coincidence
-        if (id == ManufacturerInfo.APPLE_ID || id == MICROSOFT_ID) return declared
+        // A match of a random address with the registry would be a coincidence
+        val isRandomAddress = addressType == ADDRESS_TYPE_RANDOM
+                || id == ManufacturerInfo.APPLE_ID || id == MICROSOFT_ID
+                || services.any { it in ANDROID_SERVICES }
+        if (isRandomAddress) return declared
 
         val hardware = HardwareVendors.find(address)
         return when {

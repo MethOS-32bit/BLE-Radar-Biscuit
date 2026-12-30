@@ -2,6 +2,7 @@ package f.cking.software.data.biscuit
 
 import f.cking.software.domain.interactor.GetAirdropInfoFromBleFrame
 import f.cking.software.domain.interactor.GetBleRecordFramesFromRawInteractor
+import f.cking.software.domain.interactor.GetDeviceIdentity
 import f.cking.software.domain.interactor.GetManufacturerInfoFromRawBleInteractor
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -54,6 +55,7 @@ class BiscuitDetectionCollectorTest {
     @Test
     fun `bare airtag key is resolved as apple`() {
         val raw = BiscuitAdvertisement.fromPayload(ByteArray(22) { (it + 100).toByte() }, "AirTag")!!.raw
+        assertEquals("AirTag", GetDeviceIdentity.execute(raw, null)?.label)
         assertEquals("Apple, Inc.", getManufacturerInfo.execute(raw, 0)?.name)
     }
 

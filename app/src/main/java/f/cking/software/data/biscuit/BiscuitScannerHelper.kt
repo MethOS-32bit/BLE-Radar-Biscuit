@@ -26,6 +26,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import timber.log.Timber
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Collects devices around with an external Biscuit scanner instead of the phone's own radio.
@@ -43,6 +44,7 @@ class BiscuitScannerHelper(
     enum class State { DISCONNECTED, SEARCHING, CONNECTING, CONNECTED }
 
     private val mutex = Mutex()
+    private val isCollecting = AtomicBoolean(false)
     private val collector = BiscuitDetectionCollector()
     private val scanTracker = BiscuitScanTracker { System.nanoTime() / 1_000_000 }
     private val stateFlow = MutableStateFlow(State.DISCONNECTED)
@@ -60,19 +62,29 @@ class BiscuitScannerHelper(
      * @throws BleScannerHelper.BluetoothIsNotInitialized if bluetooth is turned off.
      */
     suspend fun collectBatch(): List<BleScanDevice>? {
-        if (!mutex.tryLock()) return null
+        if (!isCollecting.compareAndSet(false, true)) return null
 
+        return try {
+            // It may wait for the previous connection to be closed
+            mutex.withLock { collectBatchLocked() }
+        } finally {
+            isCollecting.set(false)
+        }
+    }
+
+    private suspend fun collectBatchLocked(): List<BleScanDevice> {
         try {
             val activeConnection = getOrOpenConnection()
             val receivedLinesBefore = activeConnection.receivedLines
-            ensureScanning(activeConnection)
+            val isRestarted = ensureScanning(activeConnection)
 
             delay(powerModeHelper.powerMode().scanDuration)
 
             if (!activeConnection.isOpen) {
                 throw BiscuitException("Connection to Biscuit was lost")
             }
-            if (activeConnection.receivedLines == receivedLinesBefore) {
+            // Biscuit always answers to a restart. Without it the silence only means that there are no devices around
+            if (isRestarted && activeConnection.receivedLines == receivedLinesBefore) {
                 throw BiscuitException("Biscuit does not respond")
             }
             return collector.drain(System.currentTimeMillis())
@@ -80,8 +92,6 @@ class BiscuitScannerHelper(
             closeConnection()
             // Don't lose what was received before the failure. The next batch will try to reconnect
             return collector.drain(System.currentTimeMillis()).ifEmpty { throw e }
-        } finally {
-            mutex.unlock()
         }
     }
 
@@ -106,6 +116,7 @@ class BiscuitScannerHelper(
      */
     fun forgetBiscuit() {
         settingsRepository.setBiscuitAddress(null)
+        scanTracker.forgetFirmware()
         disconnect()
     }
 
@@ -115,11 +126,16 @@ class BiscuitScannerHelper(
 
         try {
             stateFlow.value = State.SEARCHING
-            val device = findBiscuit()
+            val savedAddress = settingsRepository.getBiscuitAddress()
+            val device = findBiscuit(savedAddress)
 
             stateFlow.value = State.CONNECTING
             val newConnection = BiscuitConnection(appContext, device, scope, ::onDetection)
             newConnection.open()
+            if (settingsRepository.getBiscuitAddress() != savedAddress) {
+                newConnection.close()
+                throw BiscuitException("Biscuit was forgotten while connecting")
+            }
 
             connection = newConnection
             settingsRepository.setBiscuitAddress(device.address)
@@ -136,13 +152,14 @@ class BiscuitScannerHelper(
         collector.add(detection)
     }
 
-    private suspend fun ensureScanning(connection: BiscuitConnection) {
-        if (scanTracker.canContinue()) return
+    /** @return true if the scan was restarted */
+    private suspend fun ensureScanning(connection: BiscuitConnection): Boolean {
+        if (scanTracker.canContinue()) return false
 
         START_RETRY_DELAYS_MS.forEach { retryDelay ->
             try {
                 restartScan(connection)
-                return
+                return true
             } catch (e: BiscuitScanRejectedException) {
                 // The firmware may need some time to release the radio after the previous scan
                 Timber.tag(TAG).w(e, "Retry in $retryDelay ms")
@@ -150,6 +167,7 @@ class BiscuitScannerHelper(
             }
         }
         restartScan(connection)
+        return true
     }
 
     private suspend fun restartScan(connection: BiscuitConnection) {
@@ -174,8 +192,7 @@ class BiscuitScannerHelper(
     }
 
     @SuppressLint("MissingPermission")
-    private suspend fun findBiscuit(): BluetoothDevice {
-        val savedAddress = settingsRepository.getBiscuitAddress()
+    private suspend fun findBiscuit(savedAddress: String?): BluetoothDevice {
         val scanner = requireScanner()
         val found = ConcurrentHashMap<String, ScanResult>()
         val savedBiscuit = CompletableDeferred<BluetoothDevice>()

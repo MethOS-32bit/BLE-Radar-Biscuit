@@ -115,7 +115,7 @@ class DevicesRepository(
     suspend fun getAllByAddresses(addresses: List<String>): List<DeviceData> {
         return withContext(Dispatchers.IO) {
             addresses.splitToBatches(DatabaseUtils.getMaxSQLVariablesNumber()).flatMap {
-                deviceDao.findAllByAddresses(addresses).toDomain(withAirdropInfo = true)
+                deviceDao.findAllByAddresses(it).toDomain(withAirdropInfo = true)
             }
         }
     }

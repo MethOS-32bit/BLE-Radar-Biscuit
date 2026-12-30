@@ -12,6 +12,9 @@ class BiscuitScanTracker(private val currentTimeMs: () -> Long) {
     private val firstReports = hashMapOf<String, Long>()
     private val repeatedDevices = hashSetOf<String>()
     private var startedAt: Long? = null
+
+    /** It's a feature of the firmware, so it's remembered between scans */
+    private var isRepeatingProved = false
     private var hasNewReports = false
 
     @Synchronized
@@ -34,6 +37,14 @@ class BiscuitScanTracker(private val currentTimeMs: () -> Long) {
         val now = currentTimeMs()
         // A name or a payload may come separately right after the first report, it's not a repeat
         if (now - firstReports.getOrPut(address) { now } >= REPEAT_THRESHOLD_MS) repeatedDevices.add(address)
+        if (repeatedDevices.size >= MIN_REPEATED_DEVICES) isRepeatingProved = true
+    }
+
+    /** Should be called when another Biscuit may be connected */
+    @Synchronized
+    fun forgetFirmware() {
+        reset()
+        isRepeatingProved = false
     }
 
     /**
@@ -44,7 +55,7 @@ class BiscuitScanTracker(private val currentTimeMs: () -> Long) {
         val isAlive = hasNewReports
         hasNewReports = false
         val startTime = startedAt ?: return false
-        return isAlive && repeatedDevices.size >= MIN_REPEATED_DEVICES && currentTimeMs() - startTime < MAX_SCAN_AGE_MS
+        return isAlive && isRepeatingProved && currentTimeMs() - startTime < MAX_SCAN_AGE_MS
     }
 
     companion object {

@@ -55,6 +55,8 @@ class NotificationsHelper(
             is ServiceNotificationContent.BackgroundLocationIsRestricted -> context.getString(R.string.background_location_is_restricted)
         }
 
+        val text = if (session.isLocationSaved) body else "$body · ${context.getString(R.string.notification_location_is_not_saved)}"
+
         val status = context.getString(
             when {
                 !session.isBiscuit -> R.string.notification_title_scanning
@@ -71,8 +73,8 @@ class NotificationsHelper(
 
         return NotificationCompat.Builder(context, SERVICE_NOTIFICATION_CHANNEL)
             .setContentTitle(title)
-            .setContentText(body)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setOngoing(true)
             // Shows how long it's been running
             .setWhen(session.startTimeMs)
@@ -255,6 +257,7 @@ class NotificationsHelper(
         val startTimeMs: Long,
         val foundDevicesCount: Int,
         val isBiscuit: Boolean,
+        val isLocationSaved: Boolean,
     )
 
     data class NotificationButton(

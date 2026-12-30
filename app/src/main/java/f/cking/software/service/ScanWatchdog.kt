@@ -129,6 +129,7 @@ class ScanWatchdog(
             ApplicationExitInfo.REASON_CRASH, ApplicationExitInfo.REASON_CRASH_NATIVE -> "the app crashed"
             ApplicationExitInfo.REASON_ANR -> "the app was not responding"
             ApplicationExitInfo.REASON_SIGNALED -> "the app was killed by the system, signal ${exit.status}"
+            ApplicationExitInfo.REASON_PACKAGE_UPDATED -> "the app was updated"
             ApplicationExitInfo.REASON_PERMISSION_CHANGE -> "permissions were changed"
             else -> "reason ${exit.reason}"
         }

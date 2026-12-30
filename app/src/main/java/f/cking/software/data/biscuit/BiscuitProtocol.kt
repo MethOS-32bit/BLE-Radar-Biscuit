@@ -29,11 +29,11 @@ object BiscuitProtocol {
     private const val PREFIX_TIME_REQUEST = "TIME:REQUEST"
 
     /**
-     * `Name,MAC,RSSI,Type[,PayloadHex][,SF=XX]`
+     * `Name,MAC,RSSI,Type[,PayloadHex][,SF=XX]`, unknown fields after that are ignored to work with newer firmware.
      * It is anchored on the MAC address because the name is free text and may contain commas.
      */
     private val DETECTION_REGEX = Regex(
-        "^(.*?),?((?:[0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}),(-?\\d{1,3}),([A-Za-z]+)(?:,([0-9A-Fa-f]*))?(?:,SF=[0-9A-Fa-f]+)?$"
+        "^(.*?),?((?:[0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}),(-?\\d{1,3}),([A-Za-z]+)(?:,([0-9A-Fa-f]*))?(?:,.*)?$"
     )
     private val TIME_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ssxxx", Locale.US)
 

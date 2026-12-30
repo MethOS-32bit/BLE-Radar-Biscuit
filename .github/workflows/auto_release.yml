@@ -9,9 +9,9 @@ on:
 permissions:
   contents: write
 
-# Releases are published one by one, so the latest one is always the newest
+# Releases are published one by one, so the latest one is always the newest. Branches must not cancel a waiting release
 concurrency:
-  group: auto-release
+  group: auto-release-${{ github.ref }}
 
 jobs:
   release:

@@ -45,5 +45,20 @@ class BiscuitScanTrackerTest {
         assertEquals(false, tracker.canContinue())
     }
 
+    @Test
+    fun `quiet place does not cause restarts when the firmware is known to repeat devices`() {
+        tracker.onScanStarted()
+        report("A", "B", "C")
+        time += 10_000
+        report("A", "B", "C")
+        tracker.onScanStarted()
+        report("A")
+        assertEquals(true, tracker.canContinue())
+        tracker.forgetFirmware()
+        tracker.onScanStarted()
+        report("A")
+        assertEquals(false, tracker.canContinue())
+    }
+
     private fun report(vararg addresses: String) = addresses.forEach(tracker::onDetection)
 }

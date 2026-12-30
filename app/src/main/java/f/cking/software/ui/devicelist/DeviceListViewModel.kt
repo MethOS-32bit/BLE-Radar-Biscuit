@@ -305,6 +305,7 @@ class DeviceListViewModel(
     private fun filterQuery(device: DeviceData, query: String?): Boolean {
         return query?.takeIf { it.isNotBlank() }?.let { searchStr ->
             (device.resolvedName?.contains(searchStr, true) == true)
+                    || (device.identity?.label?.contains(searchStr, true) == true)
                     || (device.metadata?.deviceName?.contains(searchStr, true) == true)
                     || (device.metadata?.manufacturerName?.contains(searchStr, true) == true)
                     || (device.metadata?.modelNumber?.contains(searchStr, true) == true)

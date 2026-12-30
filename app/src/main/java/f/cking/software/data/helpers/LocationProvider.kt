@@ -9,6 +9,7 @@ import android.os.Build
 import android.os.CancellationSignal
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import androidx.core.location.LocationListenerCompat
 import f.cking.software.data.repo.SettingsRepository
 import f.cking.software.domain.interactor.SaveReportInteractor
@@ -38,21 +39,32 @@ class LocationProvider(
             scheduleNextRequest()
         }
 
+        onNewLocation(newLocation)
+    }
+
+    /**
+     * A single request takes up to 30 seconds, which is about a kilometer on a road. So while the scanner is working the
+     * location is updated continuously, and single requests are only a fallback.
+     */
+    private val continuousListener = LocationListenerCompat { onNewLocation(it) }
+    private var continuousProvider: String? = null
+
+    private fun onNewLocation(newLocation: Location?) {
         val provider = provider()
 
         if (newLocation == null) {
             Timber.d("Empty location emitted  (provider: $provider)")
-            return@Consumer
+            return
         }
 
         if (!newLocation.isRelevant(locationState.value?.location)) {
             Timber.d("Irrelevant location has emitted (provider: $provider)")
-            return@Consumer
+            return
         }
 
         if (!powerModeHelper.powerMode().useLocation) {
             Timber.d("Location is turned of for such power mode (${powerModeHelper.powerMode().name})")
-            return@Consumer
+            return
         }
 
         Timber.d("New location: lat=${newLocation.latitude}, lng=${newLocation.longitude} (provider: $provider)")
@@ -72,6 +84,7 @@ class LocationProvider(
     private val handler = Handler(Looper.getMainLooper())
     private val nextLocationRequest = Runnable {
         try {
+            updateContinuousListening()
             fetchLocation(withRestartSchedule = true)
         } catch (error: Throwable) {
             reportError(error)
@@ -108,6 +121,7 @@ class LocationProvider(
     fun startLocationFetching() {
         fetchLocation(withRestartSchedule = true)
         isActive = true
+        updateContinuousListening()
     }
 
     fun stopLocationListening() {
@@ -116,7 +130,39 @@ class LocationProvider(
         handler.removeCallbacks(nextLocationRequest)
         handler.removeCallbacks(restartServiceRunnable)
         isActive = false
-        scope.cancel()
+        updateContinuousListening()
+        // The scope itself must stay alive, listening may be started again
+        scope.coroutineContext.cancelChildren()
+    }
+
+    /** Starts, stops or switches the provider according to the current state */
+    @SuppressLint("MissingPermission")
+    private fun updateContinuousListening() {
+        val provider = provider().takeIf { isActive && powerModeHelper.powerMode().useLocation }
+        if (provider == continuousProvider) return
+
+        locationManager?.removeUpdates(continuousListener)
+        continuousProvider = null
+        if (provider == null) return
+
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                locationManager?.requestLocationUpdates(
+                    provider,
+                    LocationRequest.Builder(CONTINUOUS_UPDATE_INTERVAL_MS)
+                        .setQuality(LocationRequest.QUALITY_HIGH_ACCURACY)
+                        .build(),
+                    context.mainExecutor,
+                    continuousListener,
+                )
+            } else {
+                locationManager?.requestLocationUpdates(provider, CONTINUOUS_UPDATE_INTERVAL_MS, 0f, continuousListener, context.mainLooper)
+            }
+            continuousProvider = provider
+        } catch (error: Exception) {
+            // Single requests are still working, and it will try again before the next one
+            Timber.e(error)
+        }
     }
 
     fun fetchOnce() {
@@ -208,9 +254,11 @@ class LocationProvider(
     }
 
     private fun Location.isRelevant(oldLocation: Location?): Boolean {
+        val ageMs = (SystemClock.elapsedRealtimeNanos() - elapsedRealtimeNanos) / 1_000_000
         return oldLocation == null
-                || ((latitude != oldLocation.longitude || longitude != oldLocation.longitude)
-                && (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && elapsedRealtimeAgeMillis <= ALLOWED_LOCATION_LIVETIME_MS)
+                // A single request may return an older location than the continuous one
+                || (elapsedRealtimeNanos >= oldLocation.elapsedRealtimeNanos
+                && ageMs <= ALLOWED_LOCATION_LIVETIME_MS
                 && accuracy <= MAX_ALLOWED_ACCURACY_METERS)
     }
 
@@ -220,6 +268,7 @@ class LocationProvider(
     )
 
     companion object {
+        private const val CONTINUOUS_UPDATE_INTERVAL_MS = 3_000L
         private const val LOCATION_REQUEST_MAX_DURATION_MILLS = 30_000L
         private const val MAX_ALLOWED_ACCURACY_METERS = 100F
         private const val ALLOWED_LOCATION_LIVETIME_MS = 2L * 60L * 1000L // 2 min
