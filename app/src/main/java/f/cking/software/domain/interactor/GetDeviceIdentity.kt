@@ -63,6 +63,7 @@ object GetDeviceIdentity {
 
     private val BATTERY_CAPACITY_REGEX = Regex("\\d\\s?Ah\\b", RegexOption.IGNORE_CASE) // "Ranger 125Ah"
     private val BATTERY_MONITOR_REGEX = Regex("^(iTECH|[DS]P04S)\\d", RegexOption.IGNORE_CASE)
+    private val LITHIUM_BATTERY_REGEX = Regex("^LT[0-9A-Z]{2,3}X\\d{4}[A-Z]\\d{4}[A-Z]\\d{5}$") // "LT15BX3725A2525E60166"
     private val LG_APPLIANCE_REGEX = Regex("^AD_(\\d{3})_")
     private val TESLA_IBEACON_UUID = hexToInts("74278bdab64445208f0c720eaf059935")
 
@@ -406,7 +407,7 @@ object GetDeviceIdentity {
         val lgAppliance = LG_APPLIANCE_REGEX.find(name)?.groupValues?.get(1)
         return when {
             lgAppliance != null -> Identity("LG ${LG_APPLIANCES[lgAppliance] ?: "home appliance"}", DeviceClass.Unknown)
-            BATTERY_MONITOR_REGEX.containsMatchIn(name) -> Identity("Battery monitor", DeviceClass.Unknown)
+            BATTERY_MONITOR_REGEX.containsMatchIn(name) || LITHIUM_BATTERY_REGEX.matches(name) -> Identity("Battery monitor", DeviceClass.Unknown)
             BATTERY_CAPACITY_REGEX.containsMatchIn(name) -> Identity("Battery", DeviceClass.Unknown)
             else -> NAME_RULES.firstOrNull { (regex, _) -> regex.containsMatchIn(name) }?.second
         }

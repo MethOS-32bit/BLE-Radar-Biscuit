@@ -13,6 +13,7 @@ import f.cking.software.R
 import f.cking.software.data.biscuit.BiscuitException
 import f.cking.software.data.biscuit.BiscuitScanRejectedException
 import f.cking.software.data.biscuit.BiscuitScannerHelper
+import f.cking.software.data.biscuit.QuietPeriodTracker
 import f.cking.software.data.helpers.BleScannerHelper
 import f.cking.software.data.helpers.LocationProvider
 import f.cking.software.data.helpers.NotificationsHelper
@@ -67,6 +68,7 @@ class BgScanService : Service() {
     private var backgroundLocationRestrictedWasReported: Boolean = false
     private val reportedBiscuitFailures = mutableSetOf<String?>()
     private var biscuitFailuresInRow = 0
+    private val quietPeriodTracker = QuietPeriodTracker()
     private var observeScreenBrightnessJob: Job? = null
     private val startTimeMs = System.currentTimeMillis()
     private val foundDevices: MutableSet<String> = ConcurrentHashMap.newKeySet()
@@ -174,6 +176,7 @@ class BgScanService : Service() {
         super.onDestroy()
         isDestroyed = true
         Timber.d("Background service destroyed")
+        reportQuietPeriod(quietPeriodTracker.onInterrupted())
         scope.cancel()
         observeScreenBrightnessJob?.cancel()
         updateState(ScannerState.DISABLED)
@@ -253,10 +256,12 @@ class BgScanService : Service() {
             }
             reportedBiscuitFailures.clear()
             biscuitFailuresInRow = 0
+            if (batch.isEmpty()) quietPeriodTracker.onEmptyScan() else reportQuietPeriod(quietPeriodTracker.onDevicesFound())
             handleScanResult(batch)
         } catch (e: BiscuitException) {
             // Biscuit may be out of range or charging, so keep trying instead of stopping the service
             Timber.w(e)
+            reportQuietPeriod(quietPeriodTracker.onInterrupted())
             // Each kind of failure is reported once until the Biscuit works again
             if (reportedBiscuitFailures.add(e.message)) reportError(e)
             biscuitFailuresInRow++
@@ -374,6 +379,13 @@ class BgScanService : Service() {
         if (isDestroyed) return
         handler.removeCallbacks(nextScanRunnable)
         handler.postDelayed(nextScanRunnable, interval)
+    }
+
+    private fun reportQuietPeriod(description: String?) {
+        if (description == null) return
+        applicationScope.launch {
+            saveReportInteractor.execute(JournalEntry.Report.Error(title = description, stackTrace = ""))
+        }
     }
 
     private fun reportError(error: Throwable) {

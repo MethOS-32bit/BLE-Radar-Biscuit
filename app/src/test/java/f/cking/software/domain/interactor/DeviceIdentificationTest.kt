@@ -47,6 +47,10 @@ class DeviceIdentificationTest {
         }
         assertEquals("Samsung S Pen", GetDeviceIdentity.execute(null, "SPEN NA")?.label)
         assertEquals("Battery monitor", GetDeviceIdentity.execute(null, "iTECH120X-04517")?.label)
+        listOf("LT15BX3725A2525E60166", "LTACX1626A0226C60066").forEach {
+            assertEquals(it, "Battery monitor", GetDeviceIdentity.execute(null, it)?.label)
+        }
+        assertEquals(null, GetDeviceIdentity.execute(null, "LTX100")?.label)
         assertEquals("Pool equipment", GetDeviceIdentity.execute(null, "POOL01")?.label)
         assertEquals("BYD car", GetDeviceIdentity.execute(null, "BYD-01B6ECE18576")?.label)
     }
