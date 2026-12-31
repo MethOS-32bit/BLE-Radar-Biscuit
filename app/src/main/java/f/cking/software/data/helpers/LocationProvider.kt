@@ -48,6 +48,7 @@ class LocationProvider(
      */
     private val continuousListener = LocationListenerCompat { onNewLocation(it) }
     private var continuousProvider: String? = null
+    private var continuousInterval: Long = 0
 
     private fun onNewLocation(newLocation: Location?) {
         val provider = provider()
@@ -63,7 +64,7 @@ class LocationProvider(
         }
 
         if (!powerModeHelper.powerMode().useLocation) {
-            Timber.d("Location is turned of for such power mode (${powerModeHelper.powerMode().name})")
+            Timber.d("Location is turned of for such power mode (${powerModeHelper.powerMode().state})")
             return
         }
 
@@ -138,8 +139,10 @@ class LocationProvider(
     /** Starts, stops or switches the provider according to the current state */
     @SuppressLint("MissingPermission")
     private fun updateContinuousListening() {
-        val provider = provider().takeIf { isActive && powerModeHelper.powerMode().useLocation }
-        if (provider == continuousProvider) return
+        val powerMode = powerModeHelper.powerMode()
+        val interval = powerMode.continuousLocationInterval
+        val provider = provider().takeIf { isActive && powerMode.useLocation }
+        if (provider == continuousProvider && (provider == null || interval == continuousInterval)) return
 
         locationManager?.removeUpdates(continuousListener)
         continuousProvider = null
@@ -149,16 +152,17 @@ class LocationProvider(
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 locationManager?.requestLocationUpdates(
                     provider,
-                    LocationRequest.Builder(CONTINUOUS_UPDATE_INTERVAL_MS)
+                    LocationRequest.Builder(interval)
                         .setQuality(LocationRequest.QUALITY_HIGH_ACCURACY)
                         .build(),
                     context.mainExecutor,
                     continuousListener,
                 )
             } else {
-                locationManager?.requestLocationUpdates(provider, CONTINUOUS_UPDATE_INTERVAL_MS, 0f, continuousListener, context.mainLooper)
+                locationManager?.requestLocationUpdates(provider, interval, 0f, continuousListener, context.mainLooper)
             }
             continuousProvider = provider
+            continuousInterval = interval
         } catch (error: Exception) {
             // Single requests are still working, and it will try again before the next one
             Timber.e(error)
@@ -268,7 +272,6 @@ class LocationProvider(
     )
 
     companion object {
-        private const val CONTINUOUS_UPDATE_INTERVAL_MS = 3_000L
         private const val LOCATION_REQUEST_MAX_DURATION_MILLS = 30_000L
         private const val MAX_ALLOWED_ACCURACY_METERS = 100F
         private const val ALLOWED_LOCATION_LIVETIME_MS = 2L * 60L * 1000L // 2 min

@@ -4,6 +4,8 @@ import android.content.SharedPreferences
 import androidx.core.content.edit
 import f.cking.software.BuildConfig
 import f.cking.software.TheAppConfig
+import f.cking.software.data.helpers.ScanConfig
+import f.cking.software.data.helpers.ScanPreset
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 
@@ -171,7 +173,40 @@ class SettingsRepository(
         sharedPreferences.edit { putString(KEY_BISCUIT_ADDRESS, value) }
     }
 
+    fun getScanConfig(): ScanConfig {
+        val presetName = sharedPreferences.getString(KEY_SCAN_PRESET, ScanPreset.STANDARD.name)
+        ScanPreset.entries.firstOrNull { it.name == presetName }?.let { return it.config }
+
+        val default = ScanPreset.STANDARD.config
+        return ScanConfig(
+            scanDurationSec = sharedPreferences.getInt(KEY_SCAN_DURATION, default.scanDurationSec),
+            pauseScreenOnSec = sharedPreferences.getInt(KEY_SCAN_PAUSE_SCREEN_ON, default.pauseScreenOnSec),
+            pauseScreenOffSec = sharedPreferences.getInt(KEY_SCAN_PAUSE_SCREEN_OFF, default.pauseScreenOffSec),
+            locationIntervalSec = sharedPreferences.getInt(KEY_SCAN_LOCATION_INTERVAL, default.locationIntervalSec),
+            ignoreBatterySaver = sharedPreferences.getBoolean(KEY_SCAN_IGNORE_BATTERY_SAVER, default.ignoreBatterySaver),
+        )
+    }
+
+    fun setScanConfig(value: ScanConfig) {
+        sharedPreferences.edit {
+            // A preset is saved by its name to get new values if the preset is changed in an update
+            putString(KEY_SCAN_PRESET, ScanPreset.of(value)?.name ?: SCAN_PRESET_CUSTOM)
+            putInt(KEY_SCAN_DURATION, value.scanDurationSec)
+            putInt(KEY_SCAN_PAUSE_SCREEN_ON, value.pauseScreenOnSec)
+            putInt(KEY_SCAN_PAUSE_SCREEN_OFF, value.pauseScreenOffSec)
+            putInt(KEY_SCAN_LOCATION_INTERVAL, value.locationIntervalSec)
+            putBoolean(KEY_SCAN_IGNORE_BATTERY_SAVER, value.ignoreBatterySaver)
+        }
+    }
+
     companion object {
+        private const val KEY_SCAN_PRESET = "key_scan_preset"
+        private const val KEY_SCAN_DURATION = "key_scan_duration_sec"
+        private const val KEY_SCAN_PAUSE_SCREEN_ON = "key_scan_pause_screen_on_sec"
+        private const val KEY_SCAN_PAUSE_SCREEN_OFF = "key_scan_pause_screen_off_sec"
+        private const val KEY_SCAN_LOCATION_INTERVAL = "key_scan_location_interval_sec"
+        private const val KEY_SCAN_IGNORE_BATTERY_SAVER = "key_scan_ignore_battery_saver"
+        private const val SCAN_PRESET_CUSTOM = "CUSTOM"
         private const val KEY_GARBAGING_TIME = "key_garbaging_time"
         private const val KEY_USE_GPS_ONLY = "key_use_gps_location_only"
         private const val KEY_PERMISSIONS_INTRO_WAS_SHOWN = "key_permissions_intro_was_shown"

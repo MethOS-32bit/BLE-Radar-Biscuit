@@ -3,8 +3,10 @@ package f.cking.software.ui.settings
 import android.text.format.Formatter
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -12,10 +14,14 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -25,6 +31,10 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -33,6 +43,9 @@ import com.vanpra.composematerialdialogs.rememberMaterialDialogState
 import f.cking.software.BuildConfig
 import f.cking.software.R
 import f.cking.software.data.biscuit.BiscuitScannerHelper
+import f.cking.software.data.helpers.ScanConfig
+import f.cking.software.data.helpers.ScanConfig.Companion.indexOfClosest
+import f.cking.software.data.helpers.ScanPreset
 import f.cking.software.dateTimeStringFormat
 import f.cking.software.utils.graphic.BottomNavigationSpacer
 import f.cking.software.utils.graphic.FABSpacer
@@ -41,9 +54,13 @@ import f.cking.software.utils.graphic.Switcher
 import f.cking.software.utils.graphic.ThemedDialog
 import f.cking.software.utils.graphic.agreementDialog
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import kotlinx.coroutines.delay
 import org.koin.androidx.compose.koinViewModel
+import kotlin.math.roundToInt
 
 object SettingsScreen {
 
@@ -60,6 +77,8 @@ object SettingsScreen {
             ProjectInformationBlock(viewModel = viewModel)
             Spacer(modifier = Modifier.height(8.dp))
             BiscuitBlock(viewModel = viewModel)
+            Spacer(modifier = Modifier.height(8.dp))
+            ScanSettingsBlock(viewModel = viewModel)
             Spacer(modifier = Modifier.height(8.dp))
             BackgroundBlock(viewModel = viewModel)
             Spacer(modifier = Modifier.height(8.dp))
@@ -304,6 +323,106 @@ object SettingsScreen {
                 Text(text = stringResource(button), color = MaterialTheme.colorScheme.onPrimary)
             }
         }
+    }
+
+    @Composable
+    private fun ScanSettingsBlock(viewModel: SettingsViewModel) {
+        val config = viewModel.scanConfig
+        val preset = viewModel.scanPreset
+        var isExpanded by rememberSaveable { mutableStateOf(false) }
+
+        RoundedBox(internalPaddings = 0.dp) {
+            Text(modifier = Modifier.padding(16.dp), text = stringResource(R.string.scan_settings_title), fontWeight = FontWeight.SemiBold)
+            ScanPreset.entries.forEach { item ->
+                val (title, description) = when (item) {
+                    ScanPreset.HIGH_PERFORMANCE -> R.string.scan_preset_high_performance to R.string.scan_preset_high_performance_description
+                    ScanPreset.STANDARD -> R.string.scan_preset_standard to R.string.scan_preset_standard_description
+                    ScanPreset.BATTERY_SAVER -> R.string.scan_preset_battery_saver to R.string.scan_preset_battery_saver_description
+                }
+                PresetRow(
+                    isSelected = preset == item,
+                    title = stringResource(title),
+                    description = stringResource(description),
+                    onClick = { viewModel.onScanConfigChanged(item.config) },
+                )
+            }
+            PresetRow(
+                isSelected = preset == null,
+                title = stringResource(R.string.scan_preset_custom),
+                description = stringResource(R.string.scan_preset_custom_description),
+                onClick = { isExpanded = true },
+            )
+            TextButton(modifier = Modifier.padding(horizontal = 8.dp), onClick = { isExpanded = !isExpanded }) {
+                Text(text = stringResource(if (isExpanded) R.string.scan_settings_hide_values else R.string.scan_settings_adjust_values))
+            }
+            if (isExpanded) {
+                Column(modifier = Modifier.padding(horizontal = 16.dp)) {
+                    ValueSlider(R.string.scan_duration, config.scanDurationSec, ScanConfig.SCAN_DURATIONS_SEC) {
+                        viewModel.onScanConfigChanged(viewModel.scanConfig.copy(scanDurationSec = it))
+                    }
+                    ValueSlider(R.string.scan_pause_screen_on, config.pauseScreenOnSec, ScanConfig.PAUSES_SEC) {
+                        viewModel.onScanConfigChanged(viewModel.scanConfig.copy(pauseScreenOnSec = it))
+                    }
+                    ValueSlider(R.string.scan_pause_screen_off, config.pauseScreenOffSec, ScanConfig.PAUSES_SEC) {
+                        viewModel.onScanConfigChanged(viewModel.scanConfig.copy(pauseScreenOffSec = it))
+                    }
+                    ValueSlider(R.string.scan_location_interval, config.locationIntervalSec, ScanConfig.LOCATION_INTERVALS_SEC) {
+                        viewModel.onScanConfigChanged(viewModel.scanConfig.copy(locationIntervalSec = it))
+                    }
+                }
+                Switcher(
+                    value = config.ignoreBatterySaver,
+                    title = stringResource(R.string.scan_ignore_battery_saver_title),
+                    subtitle = stringResource(R.string.scan_ignore_battery_saver_description),
+                    onClick = { viewModel.onScanConfigChanged(config.copy(ignoreBatterySaver = !config.ignoreBatterySaver)) },
+                )
+                val note = if (viewModel.useBiscuit) {
+                    stringResource(R.string.scan_settings_biscuit_note)
+                } else {
+                    stringResource(R.string.scan_settings_phone_note, ScanConfig.PHONE_MIN_CYCLE_SEC)
+                }
+                Text(modifier = Modifier.padding(16.dp), text = note, fontWeight = FontWeight.Light, fontSize = 12.sp)
+            }
+        }
+    }
+
+    @Composable
+    private fun PresetRow(isSelected: Boolean, title: String, description: String, onClick: () -> Unit) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .selectable(selected = isSelected, role = Role.RadioButton, onClick = onClick)
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            RadioButton(selected = isSelected, onClick = null)
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(text = title)
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(text = description, fontWeight = FontWeight.Light, fontSize = 12.sp)
+            }
+        }
+    }
+
+    @Composable
+    private fun ValueSlider(titleId: Int, value: Int, options: List<Int>, onChange: (Int) -> Unit) {
+        val title = stringResource(titleId)
+        val valueText = stringResource(R.string.seconds_short, value)
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(modifier = Modifier.weight(1f), text = title)
+            Text(text = valueText, fontWeight = FontWeight.SemiBold)
+        }
+        Slider(
+            modifier = Modifier.semantics {
+                contentDescription = title
+                stateDescription = valueText
+            },
+            value = options.indexOfClosest(value).toFloat(),
+            onValueChange = { onChange(options[it.roundToInt().coerceIn(options.indices)]) },
+            valueRange = 0f..options.lastIndex.toFloat(),
+            steps = options.size - 2,
+        )
     }
 
     @Composable

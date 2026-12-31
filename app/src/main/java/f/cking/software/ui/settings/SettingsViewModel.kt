@@ -16,6 +16,8 @@ import f.cking.software.data.biscuit.BiscuitScannerHelper
 import f.cking.software.data.helpers.IntentHelper
 import f.cking.software.data.helpers.LocationProvider
 import f.cking.software.data.helpers.PermissionHelper
+import f.cking.software.data.helpers.ScanConfig
+import f.cking.software.data.helpers.ScanPreset
 import f.cking.software.data.repo.LocationRepository
 import f.cking.software.data.repo.SettingsRepository
 import f.cking.software.domain.interactor.BackupDatabaseInteractor
@@ -59,6 +61,10 @@ class SettingsViewModel(
     var wakeUpWhileScanning: Boolean by mutableStateOf(settingsRepository.getWakeUpScreenWhileScanning())
     var silentModeEnabled: Boolean by mutableStateOf(settingsRepository.getSilentMode())
     var deepAnalysisEnabled: Boolean by mutableStateOf(settingsRepository.getEnableDeepAnalysis())
+
+    var scanConfig: ScanConfig by mutableStateOf(settingsRepository.getScanConfig())
+        private set
+    val scanPreset: ScanPreset? get() = ScanPreset.of(scanConfig)
 
     var useBiscuit: Boolean by mutableStateOf(settingsRepository.getUseBiscuit())
     val biscuitState by biscuitScannerHelper.observeState().collectAsState(viewModelScope, biscuitScannerHelper.observeState().value)
@@ -119,6 +125,12 @@ class SettingsViewModel(
         settingsRepository.setUseBiscuit(newValue)
         useBiscuit = newValue
         if (!newValue) biscuitScannerHelper.disconnect()
+    }
+
+    fun onScanConfigChanged(config: ScanConfig) {
+        if (config == scanConfig) return
+        scanConfig = config
+        settingsRepository.setScanConfig(config)
     }
 
     fun isBatteryUsageUnrestricted(): Boolean = permissionHelper.isBatteryUsageUnrestricted()

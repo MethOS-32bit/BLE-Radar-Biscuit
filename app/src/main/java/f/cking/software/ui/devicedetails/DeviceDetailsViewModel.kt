@@ -13,7 +13,6 @@ import f.cking.software.R
 import f.cking.software.data.helpers.BleScannerHelper
 import f.cking.software.data.helpers.LocationProvider
 import f.cking.software.data.helpers.PermissionHelper
-import f.cking.software.data.helpers.PowerModeHelper
 import f.cking.software.data.repo.DevicesRepository
 import f.cking.software.data.repo.LocationRepository
 import f.cking.software.domain.interactor.AddTagToDeviceInteractor
@@ -479,8 +478,6 @@ class DeviceDetailsViewModel(
         private const val HISTORY_PERIOD_MONTH = 31 * 24 * 60 * 60 * 1000L // 1 month
         private const val HISTORY_PERIOD_LONG = Long.MAX_VALUE
         private val DEFAULT_HISTORY_PERIOD = HistoryPeriod.DAY
-        private val ONLINE_THRESHOLD_MS =
-            PowerModeHelper.PowerMode.POWER_SAVING.scanDuration + PowerModeHelper.PowerMode.POWER_SAVING.scanDuration + 3000L
         private val DEFAULT_POINTS_STYLE = PointsStyle.MARKERS
 
         private val DEFAULT_MAP_CAMERA_STATE = MapCameraState.SinglePoint(

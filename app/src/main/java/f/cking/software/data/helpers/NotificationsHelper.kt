@@ -65,7 +65,7 @@ class NotificationsHelper(
                 else -> R.string.notification_title_scanning_with_biscuit
             }
         )
-        val title = if (powerModeHelper.powerMode() == PowerModeHelper.PowerMode.POWER_SAVING) {
+        val title = if (powerModeHelper.powerMode().state == PowerMode.State.POWER_SAVING) {
             context.getString(R.string.app_service_title_power_saving, status)
         } else {
             status

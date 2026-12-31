@@ -18,6 +18,7 @@ import f.cking.software.data.helpers.BleScannerHelper
 import f.cking.software.data.helpers.LocationProvider
 import f.cking.software.data.helpers.NotificationsHelper
 import f.cking.software.data.helpers.PermissionHelper
+import f.cking.software.data.helpers.PowerMode
 import f.cking.software.data.helpers.PowerModeHelper
 import f.cking.software.data.repo.SettingsRepository
 import f.cking.software.domain.interactor.CheckBatchForRadarMatchesInteractor
@@ -273,7 +274,7 @@ class BgScanService : Service() {
                 }
             )
             // Biscuit may be turned off for the whole night, don't waste the battery on searching for it
-            val isIdle = biscuitFailuresInRow > BISCUIT_FAILURES_TO_SLOW_DOWN && powerModeHelper.powerMode() != PowerModeHelper.PowerMode.DEFAULT
+            val isIdle = biscuitFailuresInRow > BISCUIT_FAILURES_TO_SLOW_DOWN && powerModeHelper.powerMode().state != PowerMode.State.SCREEN_ON
             scheduleNextScan(minInterval = if (isIdle) BISCUIT_SLOW_SEARCH_INTERVAL_MS else 0L)
         }
     }
