@@ -170,8 +170,9 @@ object DeviceListScreen {
 
             val devices = viewModel.devicesViewState
 
-            items(devices.size, key = { "device_${devices[it]}" }, contentType = { ListContentType.DEVICE}) { index ->
+            items(devices.size, key = { "device_${devices[it].address}_${devices[it].lastDetectTimeMs}" }, contentType = { ListContentType.DEVICE}) { index ->
                 val deviceData = devices[index]
+                LaunchedEffect(index, devices.size) { viewModel.onDeviceShown(index) }
                     DeviceListItem(
                         modifier = Modifier.animateItem(),
                         device = deviceData,
@@ -179,7 +180,7 @@ object DeviceListScreen {
                         onTagSelected = { viewModel.onTagSelected(it) },
                     )
 
-                val showDivider = viewModel.devicesViewState.getOrNull(index + 1)?.lastDetectTimeMs != deviceData.lastDetectTimeMs
+                val showDivider = devices.getOrNull(index + 1)?.lastDetectTimeMs != deviceData.lastDetectTimeMs
                 if (showDivider) {
                     Divider(Modifier.animateItem())
                 }
@@ -247,7 +248,7 @@ object DeviceListScreen {
             DeviceListViewModel.ActiveScannerExpandedState.COLLAPSED -> painterResource(id = R.drawable.ic_show_more)
             DeviceListViewModel.ActiveScannerExpandedState.EXPANDED -> painterResource(id = R.drawable.ic_show_less)
         }
-        IconButton(onClick = { viewModel.activeScannerExpandedState = state.next() }) {
+        IconButton(onClick = { viewModel.onExpandCurrentBatchClick() }) {
             Icon(
                 painter = icon,
                 contentDescription = null,
@@ -321,7 +322,7 @@ object DeviceListScreen {
         val mode = viewModel.activeScannerExpandedState
         val visibleDevices = when (mode) {
             DeviceListViewModel.ActiveScannerExpandedState.COLLAPSED -> currentBatch.take(DeviceListViewModel.ActiveScannerExpandedState.MAX_DEVICES_COUNT)
-            DeviceListViewModel.ActiveScannerExpandedState.EXPANDED -> currentBatch
+            DeviceListViewModel.ActiveScannerExpandedState.EXPANDED -> currentBatch.take(viewModel.currentBatchLimit)
         }
         if (currentBatch.isNotEmpty()) {
             visibleDevices.forEachIndexed { index, deviceData ->
@@ -336,19 +337,22 @@ object DeviceListScreen {
                     Divider()
                 }
             }
-            if (mode == DeviceListViewModel.ActiveScannerExpandedState.COLLAPSED
-                && visibleDevices.size < currentBatch.size
-            ) {
+            if (visibleDevices.size < currentBatch.size) {
+                val isCollapsed = mode == DeviceListViewModel.ActiveScannerExpandedState.COLLAPSED
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable {
-                            viewModel.activeScannerExpandedState = DeviceListViewModel.ActiveScannerExpandedState.EXPANDED
+                            if (isCollapsed) viewModel.onExpandCurrentBatchClick() else viewModel.onShowMoreCurrentDevicesClick()
                         },
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = stringResource(R.string.active_mode_show_all, currentBatch.size.toString()),
+                        text = if (isCollapsed && currentBatch.size <= DeviceListViewModel.CURRENT_BATCH_PAGE_SIZE) {
+                            stringResource(R.string.active_mode_show_all, currentBatch.size.toString())
+                        } else {
+                            stringResource(R.string.active_mode_show_more, visibleDevices.size, currentBatch.size)
+                        },
                         modifier = Modifier.padding(16.dp),
                         color = MaterialTheme.colorScheme.onSurface,
                         fontWeight = FontWeight.SemiBold,

@@ -5,7 +5,6 @@ import f.cking.software.data.database.AppDatabase
 import f.cking.software.domain.model.DatabaseInformation
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.map
 
 class GetDatabaseInfoInteractor(
     private val database: AppDatabase,
@@ -13,8 +12,8 @@ class GetDatabaseInfoInteractor(
 ) {
     fun execute(): Flow<DatabaseInformation> {
         return combine(
-            database.deviceDao().observeAll().map { it.size },
-            database.locationDao().observeAllLocations().map { it.size }
+            database.deviceDao().observeCount(),
+            database.locationDao().observeCount()
         ) { deviceCount, locationCount ->
             DatabaseInformation(
                 sizeBytes = database.getDatabaseSize(application),

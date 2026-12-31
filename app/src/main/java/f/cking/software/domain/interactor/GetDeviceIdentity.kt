@@ -216,6 +216,20 @@ object GetDeviceIdentity {
         "Tribit" to Identity("Speaker", DeviceClass.AudioVideo.Loudspeaker),
         "SKG Watch" to Identity("Smart watch", DeviceClass.Wearable.WristWatch),
         "SpinTouch" to Identity("Pool equipment", DeviceClass.Unknown), // LaMotte water tester
+        "TBB_" to Identity("Solar or battery equipment", DeviceClass.Unknown), // TBB Power, caravans
+        "INTELLI-Grid" to Identity("Solar or battery equipment", DeviceClass.Unknown), // TBB Power
+        "xiaoxiang BMS" to Identity("Battery monitor", DeviceClass.Unknown),
+        "RTMShunt" to Identity("Battery monitor", DeviceClass.Unknown),
+        "Zeekr" to Identity("Zeekr car", DeviceClass.AudioVideo.CarAudio),
+        "SAIC_" to Identity("MG or SAIC car", DeviceClass.AudioVideo.CarAudio),
+        "Leapmotor" to Identity("Leapmotor car", DeviceClass.AudioVideo.CarAudio),
+        "Triones" to Identity("Smart light", DeviceClass.Unknown),
+        "Oral-B" to Identity("Toothbrush", DeviceClass.Unknown),
+        "Miofive" to Identity("Dash cam", DeviceClass.AudioVideo.VideoCamera),
+        "OpenRun" to Identity("Headphones or earbuds", DeviceClass.AudioVideo.Headphones), // Shokz
+        "LE_ULT FIELD" to Identity("Speaker", DeviceClass.AudioVideo.Loudspeaker), // Sony
+        "IOS-Vlink" to Identity("Car diagnostic adapter", DeviceClass.Unknown),
+        "8BitDo" to Identity("Game controller", DeviceClass.Unknown),
         "Sonicare" to Identity("Electric toothbrush", DeviceClass.Health.Uncategorised),
     )
 

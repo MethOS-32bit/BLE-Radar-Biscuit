@@ -9,12 +9,14 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.SystemClock
+import androidx.annotation.RequiresApi
 import f.cking.software.data.helpers.NotificationsHelper
 import f.cking.software.data.repo.SettingsRepository
 import f.cking.software.dateTimeStringFormat
 import f.cking.software.domain.interactor.SaveReportInteractor
 import f.cking.software.domain.model.JournalEntry
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import org.koin.java.KoinJavaComponent.inject
 import timber.log.Timber
@@ -39,11 +41,13 @@ class ScanWatchdog(
         if (!isFirstStart || !settingsRepository.getScannerShouldRun() || lastAliveTime == 0L) return
         isFirstStart = false
 
-        val report = JournalEntry.Report.Error(
-            title = "Scanning was interrupted after ${lastAliveTime.dateTimeStringFormat("dd.MM HH:mm")}: ${getInterruptionReason(lastAliveTime)}",
-            stackTrace = "",
-        )
-        scope.launch { saveReportInteractor.execute(report) }
+        scope.launch(Dispatchers.IO) {
+            val report = JournalEntry.Report.Error(
+                title = "Scanning was interrupted after ${lastAliveTime.dateTimeStringFormat("dd.MM HH:mm")}: ${getInterruptionReason(lastAliveTime)}",
+                stackTrace = getMainThreadTrace(lastAliveTime),
+            )
+            saveReportInteractor.execute(report)
+        }
     }
 
     fun onScannerStarted() {
@@ -111,15 +115,40 @@ class ScanWatchdog(
         )
     }
 
+    @RequiresApi(Build.VERSION_CODES.R)
+    private fun getExitInfo(lastAliveTime: Long): ApplicationExitInfo? {
+        return context.getSystemService(ActivityManager::class.java)
+            .getHistoricalProcessExitReasons(context.packageName, 0, 5)
+            .firstOrNull { it.timestamp >= lastAliveTime - ALIVE_UPDATE_INTERVAL_MS }
+    }
+
+    /** Android keeps what the app was doing when it stopped responding */
+    private fun getMainThreadTrace(lastAliveTime: Long): String {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return ""
+        return try {
+            getExitInfo(lastAliveTime)
+                ?.takeIf { it.reason == ApplicationExitInfo.REASON_ANR }
+                ?.traceInputStream
+                ?.bufferedReader()
+                ?.useLines { lines ->
+                    lines.dropWhile { !it.startsWith("\"main\"") }
+                        .takeWhile { it.isNotBlank() }
+                        .take(MAX_TRACE_LINES)
+                        .joinToString("\n")
+                }
+                .orEmpty()
+        } catch (e: Exception) {
+            Timber.e(e)
+            ""
+        }
+    }
+
     private fun getInterruptionReason(lastAliveTime: Long): String {
         val bootTime = System.currentTimeMillis() - SystemClock.elapsedRealtime()
         if (bootTime > lastAliveTime) return "the phone was turned off or restarted"
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return "unknown reason"
 
-        val exit = context.getSystemService(ActivityManager::class.java)
-            .getHistoricalProcessExitReasons(context.packageName, 0, 5)
-            .firstOrNull { it.timestamp >= lastAliveTime - ALIVE_UPDATE_INTERVAL_MS }
-            ?: return "unknown reason"
+        val exit = getExitInfo(lastAliveTime) ?: return "unknown reason"
 
         val reason = when (exit.reason) {
             ApplicationExitInfo.REASON_LOW_MEMORY -> "Android closed the app, low memory"
@@ -137,6 +166,7 @@ class ScanWatchdog(
     }
 
     companion object {
+        private const val MAX_TRACE_LINES = 100
         /** The scanner can be interrupted only together with the process, so it's checked once per process */
         @Volatile
         private var isFirstStart = true

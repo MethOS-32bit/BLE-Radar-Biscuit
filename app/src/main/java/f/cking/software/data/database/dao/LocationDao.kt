@@ -23,8 +23,8 @@ interface LocationDao {
     """)
     fun getAllLocationsByDeviceAddress(address: String, fromTime: Long = 0, toTime: Long = Long.MAX_VALUE): List<LocationEntity>
 
-    @Query("SELECT * FROM location")
-    fun observeAllLocations(): Flow<List<LocationEntity>>
+    @Query("SELECT COUNT(*) FROM location")
+    fun observeCount(): Flow<Int>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     fun saveLocation(locationEntity: LocationEntity)

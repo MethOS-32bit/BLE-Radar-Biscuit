@@ -16,6 +16,12 @@ interface DeviceDao {
     @Query("SELECT * FROM device")
     fun observeAll(): Flow<List<DeviceEntity>>
 
+    @Query("SELECT * FROM device ORDER BY last_detect_time_ms DESC LIMIT :limit")
+    fun observeRecent(limit: Int): Flow<List<DeviceEntity>>
+
+    @Query("SELECT COUNT(*) FROM device")
+    fun observeCount(): Flow<Int>
+
     @Query("SELECT * FROM device ORDER BY last_detect_time_ms DESC LIMIT :limit OFFSET :offset")
     fun getPaginated(offset: Int, limit: Int): List<DeviceEntity>
 

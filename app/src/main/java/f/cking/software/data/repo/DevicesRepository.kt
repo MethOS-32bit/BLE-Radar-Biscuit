@@ -61,6 +61,11 @@ class DevicesRepository(
         return allDevices
     }
 
+    /** Unlike [observeAllDevices] its cost doesn't grow with the size of the database */
+    fun observeRecentDevices(limit: Int): Flow<List<DeviceData>> {
+        return deviceDao.observeRecent(limit).map { it.toDomain(withAirdropInfo = true) }
+    }
+
     suspend fun observeLastBatch(): StateFlow<List<DeviceData>> {
         return lastBatch.apply {
             if (lastBatch.value.isEmpty()) {

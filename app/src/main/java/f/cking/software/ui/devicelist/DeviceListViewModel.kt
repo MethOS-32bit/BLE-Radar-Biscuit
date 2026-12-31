@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import androidx.annotation.StringRes
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
@@ -31,11 +32,16 @@ import f.cking.software.utils.navigation.Router
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.transform
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.koin.ext.getFullName
@@ -56,6 +62,9 @@ class DeviceListViewModel(
     var currentBatchSortingStrategy by mutableStateOf(getDefaultSortStrategy())
     var devicesViewState by mutableStateOf(emptyList<DeviceData>())
     var activeScannerExpandedState by mutableStateOf(ActiveScannerExpandedState.COLLAPSED)
+    var currentBatchLimit by mutableIntStateOf(CURRENT_BATCH_PAGE_SIZE)
+        private set
+    private val visibleDevicesLimit = MutableStateFlow(LIST_PAGE_SIZE)
     var currentBatchViewState by mutableStateOf<List<DeviceData>?>(null)
     var appliedFilter: MutableStateFlow<List<FilterHolder>> = MutableStateFlow(emptyList())
     var searchQuery: MutableStateFlow<String?> = MutableStateFlow(null)
@@ -185,48 +194,96 @@ class DeviceListViewModel(
                         currentBatchViewState = emptyList()
                         devicesRepository.clearLastBatch()
                     }
-            ) { filters, query, devices ->
-                val devices = devices
-                    .withFilters(filters, query)
-                    .sortedWith(currentBatchSortingStrategy.comparator)
-                devices
-            }
+            ) { filters, query, devices -> Triple(filters, query, devices) }
+                .mapLatest { (filters, query, devices) ->
+                    withContext(Dispatchers.Default) {
+                        devices
+                            .withFilters(filters, query)
+                            .sortedWith(currentBatchSortingStrategy.comparator)
+                            .also { it.prepareForUi() }
+                    }
+                }
                 .collect { devices ->
                     currentBatchViewState = devices
                 }
         }
     }
 
+    /**
+     * All the devices are loaded only for filters and search. Otherwise it's only the visible part of the list, because
+     * the list is updated after every scan and there may be tens of thousands of devices.
+     */
     @OptIn(ExperimentalCoroutinesApi::class)
     private fun observeAllDevices(): Job {
         isLoading = true
-        return viewModelScope.launch {
-            combine(
-                appliedFilter,
-                searchQuery,
-                devicesRepository.observeAllDevices(),
-            ) { filters, query, devices -> Triple(filters, query, devices) }
-                .flatMapLatest { (filters, query, devices) ->
-                    flow {
-                        val result = withContext(Dispatchers.Default) {
-                            isLoading = true
-                            devices
-                                .withFilters(filters, query)
-                                .sortedWith(GENERAL_COMPARATOR)
-                                .apply { showEnjoyTheAppIfNeeded() }
+        val source = combine(appliedFilter, searchQuery, visibleDevicesLimit) { filters, query, limit ->
+            if (filters.isEmpty() && query.isNullOrBlank()) limit else null
+        }
+            .distinctUntilChanged()
+            .flatMapLatest { limit ->
+                if (limit != null) {
+                    devicesRepository.observeRecentDevices(limit).map { DevicesSource(it, isEverything = false) }
+                } else {
+                    devicesRepository.observeAllDevices()
+                        .map { DevicesSource(it, isEverything = true) }
+                        .transform {
+                            emit(it)
+                            // The next update is not requested from the database until the end of the pause
+                            if (it.devices.size > MANY_DEVICES) delay(MANY_DEVICES_UPDATE_INTERVAL_MS)
                         }
-                        emit(result)
-                    }
                 }
-                .onStart {
+            }
+        return viewModelScope.launch {
+            combine(appliedFilter, searchQuery, source) { filters, query, devices -> Triple(filters, query, devices) }
+                .mapLatest { (filters, query, source) ->
                     isLoading = true
+                    val isFiltered = filters.isNotEmpty() || !query.isNullOrBlank()
+                    // Filters have just been changed, the rest of devices is on the way
+                    if (isFiltered && !source.isEverything) return@mapLatest null
+                    withContext(Dispatchers.Default) {
+                        source.devices
+                            .withFilters(filters, query)
+                            .sortedWith(GENERAL_COMPARATOR)
+                            .also { it.prepareForUi() }
+                    }.also { showEnjoyTheAppIfNeeded() }
                 }
+                .filterNotNull()
                 .collect { devices ->
                     isLoading = false
                     devicesViewState = devices
                 }
         }
     }
+
+    /** Should be called when the item gets visible */
+    fun onDeviceShown(index: Int) {
+        val limit = visibleDevicesLimit.value
+        if (devicesViewState.size >= limit && index >= limit - LIST_PAGE_SIZE / 3) {
+            visibleDevicesLimit.compareAndSet(limit, limit + LIST_PAGE_SIZE)
+        }
+    }
+
+    fun onShowMoreCurrentDevicesClick() {
+        activeScannerExpandedState = ActiveScannerExpandedState.EXPANDED
+        currentBatchLimit += CURRENT_BATCH_PAGE_SIZE
+    }
+
+    fun onExpandCurrentBatchClick() {
+        activeScannerExpandedState = activeScannerExpandedState.next()
+        currentBatchLimit = CURRENT_BATCH_PAGE_SIZE
+    }
+
+    /** Identification takes time, so it's done here instead of the main thread. Results are kept in the objects */
+    private fun List<DeviceData>.prepareForUi() {
+        take(PREPARED_DEVICES).forEach {
+            it.resolvedName
+            it.identity
+            it.resolvedManufacturerName
+            it.resolvedDeviceClass
+        }
+    }
+
+    private class DevicesSource(val devices: List<DeviceData>, val isEverything: Boolean)
 
     private suspend inline fun List<DeviceData>.withFilters(
         appliedFilters: List<FilterHolder>,
@@ -408,6 +465,11 @@ class DeviceListViewModel(
 
     companion object {
         private const val PAGE_SIZE = 40
+        private const val LIST_PAGE_SIZE = 300
+        const val CURRENT_BATCH_PAGE_SIZE = 20
+        private const val PREPARED_DEVICES = 300
+        private const val MANY_DEVICES = 2_000
+        private const val MANY_DEVICES_UPDATE_INTERVAL_MS = 15_000L
         private const val INITIAL_PAGE = 0
 
         private val GENERAL_COMPARATOR = Comparator<DeviceData> { second, first ->
