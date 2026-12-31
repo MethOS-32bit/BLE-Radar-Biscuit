@@ -56,6 +56,22 @@ class DeviceIdentificationTest {
     }
 
     @Test
+    fun `devices from the drive are identified`() {
+        assertEquals("Phone or tablet with Spotify", GetDeviceIdentity.execute(hex("020102110724e67fa88ab71c8e7d423e7ecd501d3e"), null)?.label)
+        mapOf(
+            "FMC230_0000000_LE" to "Vehicle GPS unit",
+            "TFT_BLE_000000000000000" to "Vehicle GPS unit",
+            "Buds4 Pro" to "Samsung Galaxy Buds",
+            "SPB20240611010483" to "Battery monitor",
+            "SPB-20250725-177" to "Battery monitor",
+            "AL12105BT260118077" to "Battery monitor",
+            "SP105E" to "Smart light",
+            "LE_WF-C710N" to "Headphones or earbuds",
+        ).forEach { (name, label) -> assertEquals(name, label, GetDeviceIdentity.execute(null, name)?.label) }
+        assertEquals(null, GetDeviceIdentity.execute(null, "Earbuds4")?.label)
+    }
+
+    @Test
     fun `name is preferred to a general brand label`() {
         assertEquals("DJI Osmo Mobile 8 gimbal", GetDeviceIdentity.execute(frame("AA 08 01"), "OM8-103G2M")?.label)
         assertEquals("DJI device", GetDeviceIdentity.execute(frame("AA 08 01"), "Power1000Mini-1102T4")?.label)

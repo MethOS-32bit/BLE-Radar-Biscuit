@@ -46,6 +46,11 @@ object GetDeviceIdentity {
     private const val META_ID = 0x058E
     private const val LUXOTTICA_ID = 0x0D53
 
+    private const val FUJIFILM_ID = 0x04D8
+    private const val CANON_ID = 0x01A9
+    private const val CANON_CAMERA_SERVICE = "000100000000"
+    private const val NINEBOT_ID = 0x424E // not registered, "NB" in ASCII
+
     private const val APPLE_OVERFLOW_AREA = 0x01
     private const val APPLE_IBEACON = 0x02
     private const val APPLE_PROXIMITY_PAIRING = 0x07
@@ -64,6 +69,9 @@ object GetDeviceIdentity {
     private val BATTERY_CAPACITY_REGEX = Regex("\\d\\s?Ah\\b", RegexOption.IGNORE_CASE) // "Ranger 125Ah"
     private val BATTERY_MONITOR_REGEX = Regex("^(iTECH|[DS]P04S)\\d", RegexOption.IGNORE_CASE)
     private val LITHIUM_BATTERY_REGEX = Regex("^LT[0-9A-Z]{2,3}X\\d{4}[A-Z]\\d{4}[A-Z]\\d{5}$") // "LT15BX3725A2525E60166"
+    private val LITHIUM_PACK_REGEX = Regex("^(SPB-?20\\d{6}|AL12\\d{3}BT\\d)") // "SPB20240611010483", "AL12105BT260118077"
+    private val VEHICLE_TRACKER_REGEX = Regex("^(FM[A-Z]\\d{3}_\\d{7}|TFT_BLE_\\d{15})") // Teltonika, the digits are a part of IMEI
+    private val GALAXY_BUDS_REGEX = Regex("^(Galaxy )?Buds\\d")
     private val LG_APPLIANCE_REGEX = Regex("^AD_(\\d{3})_")
     private val TESLA_IBEACON_UUID = hexToInts("74278bdab64445208f0c720eaf059935")
 
@@ -110,10 +118,12 @@ object GetDeviceIdentity {
         "c521f0000d704d4f8e4340d84c50ab38" to Identity("Irrigation controller", DeviceClass.Unknown),
         "fd50" to Identity("Smart home device", DeviceClass.Unknown), // Tuya
         "cbbfe0e1f7f3420684e084cbb3d09dfc" to Identity("Android TV", DeviceClass.AudioVideo.VideoDisplayAndLoudspeaker),
-        "3e1d50cd7e3e427d8e1cb78aa87fe624" to Identity("Amazon device or app", DeviceClass.Unknown),
+        "3e1d50cd7e3e427d8e1cb78aa87fe624" to Identity("Phone or tablet with Spotify", DeviceClass.Phone.Smartphone),
         "fe00" to Identity("Amazon Echo or other Amazon device", DeviceClass.Unknown),
         "0000e0ff3c17d2938e4814fe2e4da212" to Identity("Solar inverter", DeviceClass.Unknown), // GoodWe
         "a201" to Identity("Smart home device", DeviceClass.Unknown), // Tuya
+        "feaf" to Identity("Google Nest device", DeviceClass.Unknown),
+        "fe0e" to Identity("Setec power equipment", DeviceClass.Unknown), // caravans
         "fe0f" to Identity("Philips Hue light", DeviceClass.Unknown),
         "fd5f" to Identity("Smart glasses or VR headset", DeviceClass.Wearable.Glasses), // Meta
         "fdf7" to Identity("HP printer", DeviceClass.Unknown),
@@ -190,6 +200,22 @@ object GetDeviceIdentity {
         "Klipsch" to Identity("Speaker", DeviceClass.AudioVideo.Loudspeaker),
         "PWS" to Identity("Weather station", DeviceClass.Unknown), // personal weather station
         "TPMS" to Identity("Tyre pressure sensor", DeviceClass.AudioVideo.CarAudio),
+        "SP105E" to Identity("Smart light", DeviceClass.Unknown), // LED strip controller
+        "WHOOP" to Identity("WHOOP fitness band", DeviceClass.Wearable.Uncategorised),
+        "SmartSolar" to Identity("Solar or battery equipment", DeviceClass.Unknown), // Victron
+        "BT-TH-" to Identity("Solar or battery equipment", DeviceClass.Unknown), // Renogy
+        "MPPT" to Identity("Solar or battery equipment", DeviceClass.Unknown),
+        "LE_WF-" to Identity("Headphones or earbuds", DeviceClass.AudioVideo.Headphones), // Sony
+        "LE_WH-" to Identity("Headphones or earbuds", DeviceClass.AudioVideo.Headphones), // Sony
+        "FineVu" to Identity("Dash cam", DeviceClass.AudioVideo.VideoCamera),
+        "BAT-BT-" to Identity("Irrigation controller", DeviceClass.Unknown), // Rain Bird
+        "OfficeJet" to Identity("HP printer", DeviceClass.Unknown),
+        "ZQ630" to Identity("Label printer", DeviceClass.Unknown), // Zebra
+        "Yuka-" to Identity("Robot lawn mower", DeviceClass.Toy.Robot), // Mammotion
+        "Apple Pencil" to Identity("Apple Pencil", DeviceClass.Unknown),
+        "Tribit" to Identity("Speaker", DeviceClass.AudioVideo.Loudspeaker),
+        "SKG Watch" to Identity("Smart watch", DeviceClass.Wearable.WristWatch),
+        "SpinTouch" to Identity("Pool equipment", DeviceClass.Unknown), // LaMotte water tester
         "Sonicare" to Identity("Electric toothbrush", DeviceClass.Health.Uncategorised),
     )
 
@@ -280,6 +306,10 @@ object GetDeviceIdentity {
                 MIDEA_ID -> Identity("Home appliance", DeviceClass.Unknown)
                 DOMETIC_ID -> Identity("Portable fridge", DeviceClass.Unknown)
                 DJI_ID -> DJI
+                FUJIFILM_ID -> Identity("Fujifilm camera", DeviceClass.AudioVideo.VideoCamera)
+                CANON_ID -> Identity("Canon camera", DeviceClass.AudioVideo.VideoCamera)
+                    .takeIf { getServiceUuids(raw).any { it.startsWith(CANON_CAMERA_SERVICE) } }
+                NINEBOT_ID -> Identity("Segway-Ninebot scooter", DeviceClass.Unknown)
                 TBS_ID, VICTRON_ID -> Identity("Solar or battery equipment", DeviceClass.Unknown)
                 FABTRONICS_ID -> Identity("Pool equipment", DeviceClass.Unknown)
                 GOODWE_ID -> Identity("Solar inverter", DeviceClass.Unknown)
@@ -407,7 +437,10 @@ object GetDeviceIdentity {
         val lgAppliance = LG_APPLIANCE_REGEX.find(name)?.groupValues?.get(1)
         return when {
             lgAppliance != null -> Identity("LG ${LG_APPLIANCES[lgAppliance] ?: "home appliance"}", DeviceClass.Unknown)
-            BATTERY_MONITOR_REGEX.containsMatchIn(name) || LITHIUM_BATTERY_REGEX.matches(name) -> Identity("Battery monitor", DeviceClass.Unknown)
+            BATTERY_MONITOR_REGEX.containsMatchIn(name) || LITHIUM_BATTERY_REGEX.matches(name)
+                    || LITHIUM_PACK_REGEX.containsMatchIn(name) -> Identity("Battery monitor", DeviceClass.Unknown)
+            VEHICLE_TRACKER_REGEX.containsMatchIn(name) -> Identity("Vehicle GPS unit", DeviceClass.AudioVideo.CarAudio)
+            GALAXY_BUDS_REGEX.containsMatchIn(name) -> Identity("Samsung Galaxy Buds", DeviceClass.AudioVideo.Headphones)
             BATTERY_CAPACITY_REGEX.containsMatchIn(name) -> Identity("Battery", DeviceClass.Unknown)
             else -> NAME_RULES.firstOrNull { (regex, _) -> regex.containsMatchIn(name) }?.second
         }
